@@ -56,6 +56,13 @@ button,input{font:inherit;color:inherit}
 .fld.finding input{font-style:italic}
 @keyframes gpsPulse{from{transform:scale(1);opacity:.5}to{transform:scale(2.8);opacity:0}}
 .fld .loc.on{background:#1a73e8;color:#fff}
+#stops{display:contents}
+.fld{grid-column:2}
+.fld.stop input{padding-left:36px;padding-right:44px}
+.fld.stop .num{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:20px;height:20px;border-radius:50%;background:var(--mute);color:var(--card);font-size:12px;font-weight:800;display:grid;place-items:center;pointer-events:none}
+.fld.stop .rm{position:absolute;right:2px;top:2px;width:40px;height:40px;border:0;background:none;border-radius:8px;color:var(--mute);display:grid;place-items:center;cursor:pointer}
+.addstop{grid-column:2;justify-self:start;border:0;background:none;color:var(--blue);font-weight:600;font-size:14px;display:flex;align-items:center;gap:6px;padding:4px 2px;min-height:32px;cursor:pointer}
+.addstop[hidden]{display:none}
 #sugg{grid-column:1/-1;display:none;margin:2px -4px -4px;max-height:44vh;overflow:auto}
 #sugg.on{display:block}
 #sugg button{display:flex;gap:12px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:10px 6px;border-radius:10px;min-height:48px}
@@ -71,7 +78,9 @@ button,input{font:inherit;color:inherit}
  <div class="dots" aria-hidden="true"><i></i><b></b><i></i></div>
  <div class="fld"><input id="from" placeholder="Starting point (or tap ⌖ for GPS)" aria-label="Start"><button type="button" class="loc" id="locBtn" aria-label="Use my location"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button></div>
  <button type="button" class="ib" id="swap" aria-label="Swap start and destination"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg></button>
+ <div id="stops"></div>
  <div class="fld"><input id="to" placeholder="Where to?" aria-label="Destination"></div>
+ <button type="button" id="addStop" class="addstop"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Add stop</button>
  <div class="modes" role="radiogroup" aria-label="How to get there">
   <button type="button" data-m="car" aria-pressed="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M5 11l1.6-4.5A2 2 0 0 1 8.5 5h7a2 2 0 0 1 1.9 1.5L19 11a2 2 0 0 1 2 2v4h-2v2h-3v-2H8v2H5v-2H3v-4a2 2 0 0 1 2-2zm2.2 0h9.6l-1.1-3.3a1 1 0 0 0-1-.7H9.3a1 1 0 0 0-1 .7zM6.5 15a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm11 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z"/></svg>Drive</button>
   <button type="button" data-m="bike" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="16.5" r="3.5"/><circle cx="18.5" cy="16.5" r="3.5"/><path d="M5.5 16.5 9 9h6l3.5 7.5M12 16.5 9 9M14 6h2.5l-1.5 3"/></svg>Bike</button>
@@ -300,7 +309,7 @@ let radar=null,me=null;
 
 /* ---------- state ---------- */
 const S={from:null,to:null,route:null,routes:[],r:0,mode:store.get('ww-mode','car'),base:null,opt:0,opts:[]};
-const MODE={car:{osrm:'routed-car',g:'driving',a:'d',verb:'drive'},bike:{osrm:'routed-bike',g:'bicycling',a:'w',verb:'ride'},foot:{osrm:'routed-foot',g:'walking',a:'w',verb:'walk'}};
+const MODE={car:{val:'auto',osrm:'routed-car',g:'driving',a:'d',verb:'drive'},bike:{val:'bicycle',osrm:'routed-bike',g:'bicycling',a:'w',verb:'ride'},foot:{val:'pedestrian',osrm:'routed-foot',g:'walking',a:'w',verb:'walk'}};
 function setMode(m){S.mode=m;store.set('ww-mode',m);document.querySelectorAll('.modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m))}
 setMode(S.mode);
 document.querySelectorAll('.modes button').forEach(b=>b.onclick=()=>{if(b.dataset.m===S.mode)return;setMode(b.dataset.m);if(S.to)go()});
@@ -345,11 +354,11 @@ function pick(p){
  if(p.none)return;
  if(p.pickMap){startPick(active);return}
  if(p.gps){showSugg([]);$('#from').blur();useGPS();return}
- const inp=active==='from'?$('#from'):$('#to');
+ const inp=$('#'+active);
  if(active==='from'){gpsN++;gpsUI('off')}
  S[active]=p;inp.value=p.name;showSugg([]);inp.blur();
  const rec=store.get('ww-recent',[]).filter(r=>r.name!==p.name);rec.unshift(p);store.set('ww-recent',rec.slice(0,6));
- if(active==='from'&&!S.to)$('#to').focus();else go();
+ if(active==='from'&&!S.to)$('#to').focus();else if(S.to)go();else $('#to').focus();
 }
 /* ---------- street-address search ---------- */
 const STATES={AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'California',CO:'Colorado',CT:'Connecticut',DE:'Delaware',DC:'District of Columbia',FL:'Florida',GA:'Georgia',HI:'Hawaii',ID:'Idaho',IL:'Illinois',IN:'Indiana',IA:'Iowa',KS:'Kansas',KY:'Kentucky',LA:'Louisiana',ME:'Maine',MD:'Maryland',MA:'Massachusetts',MI:'Michigan',MN:'Minnesota',MS:'Mississippi',MO:'Missouri',MT:'Montana',NE:'Nebraska',NV:'Nevada',NH:'New Hampshire',NJ:'New Jersey',NM:'New Mexico',NY:'New York',NC:'North Carolina',ND:'North Dakota',OH:'Ohio',OK:'Oklahoma',OR:'Oregon',PA:'Pennsylvania',RI:'Rhode Island',SC:'South Carolina',SD:'South Dakota',TN:'Tennessee',TX:'Texas',UT:'Utah',VT:'Vermont',VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming'};
@@ -420,14 +429,32 @@ async function search(q){
  if(!list.length)showSugg([{name:'No matches',sub:A&&!A.st?'Try adding the city and state, or choose on the map':'Choose the spot on the map instead',none:true}],true);
  else showSugg(list.slice(0,8),true);
 }
-for(const k of ['from','to']){
+function bindField(k){
  const inp=$('#'+k);
  inp.addEventListener('focus',()=>{active=k;inp.select();if(!inp.value.trim()||(k==='from'&&S.from?.gps)){const rec=store.get('ww-recent',[]);const list=k==='from'?[{name:'Your location',sub:'Use GPS',gps:true},...rec]:rec;showSugg(list,true)}});
  inp.addEventListener('input',()=>{active=k;if(k==='from'&&S.from?.gps){gpsN++;gpsUI('off')}S[k]=null;clearTimeout(qT);const q=inp.value.trim();if(q.length<3){showSugg([]);return}qT=setTimeout(()=>search(q),/\d/.test(q)?650:300)});
 }
+bindField('from');bindField('to');
+/* stops along the way */
+S.stopIds=[];let stopN=0;
+const stopList=()=>S.stopIds.map(k=>S[k]).filter(p=>p&&p.lat!=null);
+function layoutStops(){
+ const n=S.stopIds.length,span=`1 / span ${2+n}`;$('.dots').style.gridRow=span;$('#swap').style.gridRow=span;
+ S.stopIds.forEach((k,i)=>{const el=$('#'+k);el.placeholder=`Stop ${i+1}`;el.parentNode.querySelector('.num').textContent=i+1});
+ $('#addStop').hidden=n>=3;sizeFabs();
+}
+function addStop(){
+ if(S.stopIds.length>=3)return;
+ const k='stop'+(stopN++),d=document.createElement('div');d.className='fld stop';
+ d.innerHTML=`<span class="num"></span><input id="${k}" aria-label="Stop" autocomplete="off"><button type="button" class="rm" aria-label="Remove stop"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
+ $('#stops').appendChild(d);S.stopIds.push(k);bindField(k);
+ d.querySelector('.rm').onclick=()=>{const had=S[k]&&S[k].lat!=null;delete S[k];S.stopIds=S.stopIds.filter(x=>x!==k);d.remove();layoutStops();if(had&&S.to)go()};
+ layoutStops();$('#'+k).focus();
+}
+$('#addStop').onclick=addStop;
 $('#top').addEventListener('submit',e=>{e.preventDefault();const b=$('#sugg button');if(b)b.click()});
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#top'))showSugg([])});
-$('#swap').onclick=()=>{[S.from,S.to]=[S.to,S.from];const fg=S.from?.gps,tg=S.to?.gps;$('#from').value=S.from?.name||'';$('#to').value=S.to?.name||'';gpsUI(fg?'on':'off');$('#to').closest('.fld').classList.toggle('gps',!!tg);go()};
+$('#swap').onclick=()=>{[S.from,S.to]=[S.to,S.from];{const v=S.stopIds.map(k=>S[k]).reverse();S.stopIds.forEach((k,i)=>{S[k]=v[i];$('#'+k).value=v[i]?.name||''})}const fg=S.from?.gps,tg=S.to?.gps;$('#from').value=S.from?.name||'';$('#to').value=S.to?.name||'';gpsUI(fg?'on':'off');$('#to').closest('.fld').classList.toggle('gps',!!tg);go()};
 
 /* ---------- sheet ---------- */
 const sheet=$('#sheet');
@@ -438,33 +465,85 @@ const docked=()=>innerWidth>=800&&document.body.classList.contains('routed');
 const fitPad=(bottom)=>docked()?{paddingTopLeft:[450,40],paddingBottomRight:[80,40]}:{paddingTopLeft:[30,170],paddingBottomRight:[30,bottom]};
 $('#grab').onclick=()=>{sheet.classList.toggle('min');sizeFabs()};
 
+/* ---------- routing: two free OpenStreetMap routers, merged ---------- */
+// OSRM and Valhalla both run free on the FOSSGIS servers behind openstreetmap.org.
+// They weigh roads differently, so asking both finds more real alternatives.
+function decode6(str){
+ const out=[];let i=0,lat=0,lon=0;
+ while(i<str.length){
+  for(const k of [0,1]){let res=0,sh=0,b;do{b=str.charCodeAt(i++)-63;res|=(b&31)<<sh;sh+=5}while(b>=32);const d=res&1?~(res>>1):res>>1;if(k===0)lat+=d;else lon+=d}
+  out.push([lon/1e6,lat/1e6]);
+ }
+ return out;
+}
+const VAL_MOD={2:'right',3:'left',5:'right',6:'left',9:'slight right',10:'right',11:'sharp right',12:'uturn',13:'uturn',14:'sharp left',15:'left',16:'slight left',18:'slight right',19:'slight left',20:'slight right',21:'slight left',23:'slight right',24:'slight left',37:'slight right',38:'slight left'};
+function osrmLegs(rt){
+ return rt.legs.map((lg,li)=>lg.steps.map(st=>({coords:st.geometry.coordinates,dur:st.duration,dist:st.distance,
+  maneuver:st.maneuver.type==='arrive'&&li<rt.legs.length-1?{...st.maneuver,type:'waypoint'}:st.maneuver,name:st.name,ref:st.ref,destinations:st.destinations})));
+}
+function valLegs(trip){
+ return trip.legs.map((lg,li)=>{const sh=decode6(lg.shape);return lg.maneuvers.map(m=>{
+  const t=m.type,last=t>=4&&t<=6;
+  return{coords:sh.slice(m.begin_shape_index,Math.max(m.end_shape_index,m.begin_shape_index)+1),dur:m.time,dist:(m.length||0)*1609.34,
+   text:(last&&li<trip.legs.length-1?'Arrive at your stop':(m.instruction||'')).replace(/\.$/,''),speak:(m.verbal_pre_transition_instruction||m.instruction||'').replace(/\.$/,''),
+   maneuver:{type:last?(li<trip.legs.length-1?'waypoint':'arrive'):t<=3?'depart':(t===26?'roundabout':'turn'),modifier:VAL_MOD[t]||'straight',location:sh[m.begin_shape_index]},
+   name:(m.street_names||[]).join(' / ')}})});
+}
+/* steps from any router -> one polyline with time and distance at every vertex */
+function buildRoute(legs,engine){
+ const co=[],T=[0],D=[0],steps=[];let names={};
+ const calib=engine==='osrm'&&S.mode==='car';
+ for(const leg of legs)for(const st of leg){
+  let c=st.coords||[],ci=co.length;const L=co[co.length-1];
+  if(L&&c.length&&c[0][0]===L[0]&&c[0][1]===L[1]){c=c.slice(1);ci=co.length-1}
+  steps.push({...st,coords:undefined,ci:Math.max(0,ci),distance:st.dist});
+  // time over this step, spread along its length
+  let dur=st.dur;if(calib&&dur>0&&st.dist>0){const v=st.dist/dur*3.6,f=v>=70?1.32:v>=50?1.25:v>=35?1.12:1;dur=st.dist/(Math.min(v*f,121)/3.6)}
+  const segs=[];let tot=0;const prev=co.length?co[co.length-1]:null;
+  for(let i=0;i<c.length;i++){const p=i===0?prev:c[i-1];if(!p){segs.push(0);continue}const k=Math.cos(c[i][1]*Math.PI/180),d=Math.hypot((c[i][0]-p[0])*k,c[i][1]-p[1])*111320;segs.push(d);tot+=d}
+  for(let i=0;i<c.length;i++){if(!co.length){co.push(c[i]);continue}co.push(c[i]);const fr=tot?segs[i]/tot:1/c.length;T.push(T[T.length-1]+dur*fr);D.push(D[D.length-1]+(st.dist||tot)*fr)}
+  if(st.name&&st.dist>0)names[st.name]=(names[st.name]||0)+st.dist;
+ }
+ const via=Object.entries(names).sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0].split(' / ')[0]).join(', ');
+ return{co,T,D,steps,dur:T[T.length-1],dist:D[D.length-1],via,engine};
+}
+function sameRoute(a,b){
+ // share most of their path?
+ let hit=0,n=0;const step=Math.max(1,Math.floor(a.co.length/40));
+ for(let i=0;i<a.co.length;i+=step){n++;const p=a.co[i],k=Math.cos(p[1]*Math.PI/180);let best=1e9;
+  const st2=Math.max(1,Math.floor(b.co.length/400));for(let j=0;j<b.co.length;j+=st2){const q=b.co[j];const d=Math.hypot((p[0]-q[0])*k,p[1]-q[1])*111320;if(d<best)best=d;if(best<400)break}
+  if(best<600)hit++}
+ return hit/n>0.85;
+}
+async function getRoutes(){
+ const M=MODE[S.mode],locs=[S.from,...stopList(),S.to],two=locs.length===2;
+ const path=locs.map(p=>`${p.lon},${p.lat}`).join(';')+`?overview=false&geometries=geojson&steps=true${two?'&alternatives=3':''}`;
+ const osrm=fetch(`https://routing.openstreetmap.de/${M.osrm}/route/v1/driving/${path}`).then(r=>r.json())
+  .catch(()=>S.mode==='car'?fetch(`https://router.project-osrm.org/route/v1/driving/${path}`).then(r=>r.json()):null)
+  .then(r=>r&&r.code==='Ok'?r.routes.slice(0,3).map(rt=>buildRoute(osrmLegs(rt),'osrm')):[]).catch(()=>[]);
+ const vq={locations:locs.map(p=>({lat:+p.lat.toFixed(6),lon:+p.lon.toFixed(6)})),costing:M.val,units:'miles',alternates:two?2:0,directions_options:{units:'miles',language:'en-US'}};
+ const val=fetch('https://valhalla1.openstreetmap.de/route?json='+encodeURIComponent(JSON.stringify(vq))).then(r=>r.json())
+  .then(j=>j&&j.trip?[j.trip,...(j.alternates||[]).map(x=>x.trip)].filter(Boolean).map(t=>buildRoute(valLegs(t),'valhalla')):[]).catch(()=>[]);
+ const [o,v]=await Promise.all([osrm,val]);
+ const all=[...o,...v].filter(r=>r.co.length>1&&r.dur>0).sort((a,b)=>a.dur-b.dur);
+ const keep=[];for(const r of all){if(keep.length>=4)break;if(!keep.some(k=>sameRoute(r,k)&&sameRoute(k,r)))keep.push(r)}
+ if(!keep.length)throw new Error(`No ${M.verb} route found between those places.`);
+ // forecast sample points along each route
+ for(const R of keep){
+  const n=Math.max(4,Math.min(30,Math.round(R.dist/(S.mode==='car'?14000:3000))));
+  const idx=[];let j=0;for(let s=0;s<=n;s++){const tgt=R.dist*s/n;while(j<R.D.length-1&&R.D[j]<tgt)j++;if(!idx.includes(j))idx.push(j)}
+  R.pts=idx.map(i=>({i,lat:R.co[i][1],lon:R.co[i][0],t:R.T[i],mi:R.D[i]/1609.34}));
+ }
+ return keep;
+}
+
 /* ---------- main flow ---------- */
 async function go(re){
  if(!S.to)return;
  if(!S.from){useGPS();return}
  if(!re)setSheet('<div class="msg"><span class="spin"></span>Finding the route and checking the forecast\u2026</div>');
  try{
-  const a=S.from,b=S.to,M=MODE[S.mode];
-  const path=`${a.lon},${a.lat};${b.lon},${b.lat}?overview=full&geometries=geojson&annotations=duration,distance&alternatives=3&steps=true`;
-  let r;
-  try{r=await fetch(`https://routing.openstreetmap.de/${M.osrm}/route/v1/driving/${path}`).then(r=>r.json())}
-  catch(e){if(S.mode!=='car')throw new Error('Bike and walking routes are unavailable right now. Try Drive.');r=await fetch(`https://router.project-osrm.org/route/v1/driving/${path}`).then(r=>r.json())}
-  if(r.code!=='Ok'||!r.routes?.length)throw new Error(`No ${M.verb} route found between those places.`);
-  const routes=r.routes.slice(0,3).map(rt=>{
-   const co=rt.geometry.coordinates,an=rt.legs[0].annotation;
-   // OpenStreetMap routing assumes European-style speeds; US highways run faster, so lift
-   // open-road speeds to match real drive times (towns and side streets stay as they are)
-   const T=[0],D=[0];
-   for(let i=0;i<an.duration.length;i++){
-    let dt=an.duration[i];const dd=an.distance[i];
-    if(S.mode==='car'&&dt>0&&dd>0){const v=dd/dt*3.6,f=v>=70?1.32:v>=50?1.25:v>=35?1.12:1;dt=dd/(Math.min(v*f,121)/3.6)}
-    T.push(T[i]+dt);D.push(D[i]+dd)}
-   const n=Math.max(4,Math.min(30,Math.round(rt.distance/(S.mode==='car'?14000:3000))));
-   const idx=[];let j=0;for(let s=0;s<=n;s++){const tgt=rt.distance*s/n;while(j<D.length-1&&D[j]<tgt)j++;if(!idx.includes(j))idx.push(j)}
-   const pts=idx.map(i=>({i,lat:co[i][1],lon:co[i][0],t:T[i],mi:D[i]/1609.34}));
-   let ci=0;const steps=rt.legs[0].steps.map(st=>{const L0=st.maneuver.location;let bi=ci,bd=1e18;for(let q=ci;q<Math.min(co.length,ci+4000);q++){const dd=(co[q][0]-L0[0])**2+(co[q][1]-L0[1])**2;if(dd<bd){bd=dd;bi=q}if(bd<1e-12)break}ci=bi;return{...st,ci:bi}});
-   return{co,T,D,pts,steps,dur:T[T.length-1],dist:rt.distance,via:rt.legs[0].summary||''};
-  });
+  const routes=await getRoutes();
   const allPts=routes.flatMap(x=>x.pts);
   const q=new URLSearchParams({latitude:allPts.map(p=>p.lat.toFixed(3)).join(','),longitude:allPts.map(p=>p.lon.toFixed(3)).join(','),
    hourly:'temperature_2m,precipitation,precipitation_probability,weather_code,wind_gusts_10m,visibility',
@@ -655,6 +734,8 @@ const fdist=m=>{const mi=m/1609.34;if(mi<0.1)return`${Math.max(50,Math.round(m*3
 const comp=b=>['north','northeast','east','southeast','south','southwest','west','northwest'][Math.round(((b||0)%360)/45)%8];
 const ORD=['','1st','2nd','3rd','4th','5th','6th','7th'];
 function instr(st){
+ if(st.text)return st.text;
+ if(st.maneuver.type==='waypoint')return'Arrive at your stop';
  const m=st.maneuver,t=m.type,mod=m.modifier||'',road=st.name||st.ref||'',onto=road?` onto ${road}`:'';
  const side=mod.includes('left')?'left':'right';
  switch(t){
@@ -673,7 +754,7 @@ function instr(st){
 }
 function arrow(st,sz=40){
  const t=st.maneuver.type,mod=st.maneuver.modifier||'straight';
- if(t==='arrive')return`<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 21V4h10l-1.5 3.5L16 11H8v10z"/></svg>`;
+ if(t==='arrive'||t==='waypoint')return`<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 21V4h10l-1.5 3.5L16 11H8v10z"/></svg>`;
  const a={'sharp left':-135,left:-90,'slight left':-45,straight:0,'slight right':45,right:90,'sharp right':135,uturn:180}[mod]??0;
  return`<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" style="transform:rotate(${a}deg)" aria-hidden="true"><path d="M12 3l6 7h-4v11h-4V10H6z" fill="currentColor"/></svg>`;
 }
@@ -749,8 +830,8 @@ function navTick(){
  $('#nThen').innerHTML=nx&&toTurn<1200&&st.maneuver.type!=='arrive'?`Then ${arrow(nx,20)} <span>${esc(instr(nx))}</span>`:'';
  // spoken prompts: one early warning, one at the turn
  const far=S.mode==='car'?800:200,near=S.mode==='car'?120:30;
- if(toTurn<far&&toTurn>near*2&&!N.spoken[si+'f']){N.spoken[si+'f']=1;say(`In ${fdist(toTurn).replace(' mi',' miles').replace(' ft',' feet')}, ${instr(st)}`)}
- if(toTurn<=near&&!N.spoken[si+'n']){N.spoken[si+'n']=1;N.spoken[si+'f']=1;say(instr(st))}
+ if(toTurn<far&&toTurn>near*2&&!N.spoken[si+'f']){N.spoken[si+'f']=1;say(`In ${fdist(toTurn).replace(' mi',' miles').replace(' ft',' feet')}, ${st.speak||instr(st)}`)}
+ if(toTurn<=near&&!N.spoken[si+'n']){N.spoken[si+'n']=1;N.spoken[si+'f']=1;say(st.speak||instr(st))}
  // time left from the route's timing, slowed by the weather ahead
  const tNow=R.T[i]+f*((R.T[i+1]??R.T[i])-R.T[i]),now=Date.now()/1000;let rem=0,wxNext=null;
  for(let k=0;k<R.pts.length-1;k++){const a=R.pts[k],b=R.pts[k+1];if(b.t<=tNow)continue;const seg=b.t-Math.max(a.t,tNow);
@@ -934,7 +1015,7 @@ const PK={k:null,t:null,addr:'',id:0};
 function startPick(k){
  PK.k=k;PK.addr='';showSugg([]);document.activeElement?.blur();
  document.body.classList.add('picking');$('#pickUI').hidden=false;$('#pickName').value='';
- $('#pickTitle').textContent=k==='from'?'Choose starting point':'Choose destination';
+ $('#pickTitle').textContent=k==='from'?'Choose starting point':k.startsWith('stop')?'Choose a stop':'Choose destination';
  const p=S[k];if(p&&p.lat)map.setView([p.lat,p.lon],17);else if(map.getZoom()<15)map.setZoom(15);
  pickLookup();
 }
@@ -952,7 +1033,7 @@ $('#pickOk').onclick=()=>{
  const name=$('#pickName').value.trim()||(PK.addr?'Pin near '+PK.addr:`Pin at ${ll.lat.toFixed(5)}, ${ll.lon.toFixed(5)}`);
  endPick();if(k==='from'){gpsN++;gpsUI('off')}S[k]={...ll,name};$('#'+k).value=name;
  const rec=store.get('ww-recent',[]).filter(r=>r.name!==name);rec.unshift({...ll,name,sub:'Chosen on map'});store.set('ww-recent',rec.slice(0,6));
- if(k==='from'&&!S.to){$('#to').focus();return}
+ if(!S.to){$('#to').focus();return}
  go();
 };
 $('#pickName').addEventListener('keydown',e=>{if(e.key==='Enter')$('#pickOk').click()});
