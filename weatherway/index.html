@@ -134,6 +134,16 @@ h3{font-size:13px;color:var(--mute);font-weight:600;margin:18px 0 8px}
 #nMute{width:48px;height:48px;border:0;border-radius:50%;background:var(--soft);display:grid;place-items:center;cursor:pointer}
 body.nav #top,body.nav #sheet{display:none}
 body.playing #sheet{display:none}
+@media (min-width:800px){
+ body.routed #top{left:12px;right:auto;width:410px;margin:0;top:12px}
+ body.routed #sheet{left:12px;right:auto;width:410px;margin:0;top:calc(var(--topH,200px) + 22px);bottom:12px;max-height:none;border-radius:18px;padding-bottom:0}
+ body.routed #sheet .grab{display:none}
+ body.routed #sheet .head{padding-top:16px}
+ body.routed #fabs,body.routed.playing #fabs,body.routed.picking #fabs{bottom:24px}
+ body.routed #player,body.routed .pickbar,body.routed #navBot{left:12px;right:auto;width:410px;margin:0;bottom:12px;border-radius:18px;padding-bottom:14px}
+ body.routed #navTop{left:12px;right:auto;width:410px;margin:0}
+ body.routed #toast{left:calc(12px + 205px)}
+}
 body.picking #top,body.picking #sheet,body.picking #player{display:none}
 #pickUI[hidden]{display:none}
 .cross{position:fixed;z-index:640;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;filter:drop-shadow(0 1px 2px rgba(255,255,255,.9))}
@@ -401,7 +411,10 @@ $('#swap').onclick=()=>{[S.from,S.to]=[S.to,S.from];$('#from').value=S.from?.nam
 /* ---------- sheet ---------- */
 const sheet=$('#sheet');
 function setSheet(html){$('#sheetIn').innerHTML=html;sheet.classList.add('open');sheet.classList.remove('min');sizeFabs()}
-function sizeFabs(){requestAnimationFrame(()=>document.documentElement.style.setProperty('--sheetH',sheet.classList.contains('open')?sheet.offsetHeight+'px':'0px'))}
+function sizeFabs(){requestAnimationFrame(()=>{const r=document.documentElement.style;r.setProperty('--sheetH',sheet.classList.contains('open')?sheet.offsetHeight+'px':'0px');r.setProperty('--topH',$('#top').offsetHeight+'px')})}
+/* wide screens: once a route is up, the search card and panel dock in a left column */
+const docked=()=>innerWidth>=800&&document.body.classList.contains('routed');
+const fitPad=(bottom)=>docked()?{paddingTopLeft:[450,40],paddingBottomRight:[80,40]}:{paddingTopLeft:[30,170],paddingBottomRight:[30,bottom]};
 $('#grab').onclick=()=>{sheet.classList.toggle('min');sizeFabs()};
 
 /* ---------- main flow ---------- */
@@ -545,7 +558,8 @@ function render(){
   mm.bindPopup(`<b>${esc(gr.label)}</b><br>${esc(dayClock(gr.start.at))}${gr.end!==gr.start?' – '+esc(clock(gr.end.at)):''}<br>${Math.round(gr.temps[0])}°F · mile ${Math.round(m.mi)}`);
  }
  if(S.nav){navTick();return}
- map.fitBounds(L.latLngBounds(all),{paddingTopLeft:[30,170],paddingBottomRight:[30,Math.min(innerHeight*.55,380)]});
+ document.body.classList.add('routed');sizeFabs();
+ map.fitBounds(L.latLngBounds(all),fitPad(Math.min(innerHeight*.55,380)));
 
  // headline
  const bad=g.filter(x=>x.sev>0);
@@ -832,7 +846,7 @@ async function openPlayer(){
   L.polyline(R.co.slice(i,j+1).map(c=>[c[1],c[0]]),{color:radarHex(v.p,v.type)||'#1a73e8',weight:8,opacity:1,lineCap:'round',interactive:false}).addTo(PL.trail);
  }
  map.removeLayer(lay);
- map.fitBounds(L.latLngBounds(R.co.map(c=>[c[1],c[0]])),{paddingTopLeft:[30,170],paddingBottomRight:[30,200]});
+ map.fitBounds(L.latLngBounds(R.co.map(c=>[c[1],c[0]])),fitPad(200));
  $('#plSlider').max=Math.round(o.arr-o.dep);$('#plSlider').value=0;
  playerFrame();setPlay(true);
 }
