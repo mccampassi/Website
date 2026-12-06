@@ -83,9 +83,10 @@ body.nav #fabs{bottom:calc(100px + env(safe-area-inset-bottom))}
 #sheet{position:fixed;z-index:480;left:0;right:0;bottom:0;max-width:620px;margin:0 auto;background:var(--card);border-radius:22px 22px 0 0;box-shadow:0 -6px 28px rgba(0,0,0,.2);max-height:62vh;display:flex;flex-direction:column;transform:translateY(110%);transition:transform .28s ease;padding-bottom:env(safe-area-inset-bottom)}
 #sheet.open{transform:none}
 #sheet.min .body{display:none}
+#sheetIn{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .grab{border:0;background:none;padding:10px 0 4px;width:100%;display:grid;place-items:center;cursor:pointer}
 .grab i{width:40px;height:5px;border-radius:3px;background:var(--line)}
-.body{overflow:auto;padding:4px 18px 18px;overscroll-behavior:contain}
+.body{padding:4px 18px 18px}
 .head{padding:0 18px 12px}
 .big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 .big strong{font-size:30px;font-weight:800;line-height:1.05}
@@ -147,6 +148,22 @@ body.playing #sheet{display:none}
 body.playing #fabs{bottom:calc(150px + env(safe-area-inset-bottom))}
 .simradar{image-rendering:auto;filter:blur(2px)}
 .btn.wide{grid-column:1/-1}
+.mx{display:grid;gap:6px;align-items:center}
+.mxh{font-size:12px;font-weight:700;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mxt{font-size:14px;font-weight:600;white-space:nowrap}
+.mxc{position:relative;border:1.5px solid var(--line);background:var(--card);border-radius:10px;padding:6px 8px;text-align:left;cursor:pointer;min-height:44px}
+.mxc b{font-size:14px;white-space:nowrap}
+.mxc em{position:absolute;top:-8px;right:6px;font-style:normal;font-size:10px;font-weight:800;background:#188038;color:#fff;border-radius:6px;padding:1px 5px}
+.mxc.safe{border-color:#188038}
+.mxc.sel{box-shadow:inset 0 0 0 2px var(--blue);border-color:var(--blue)}
+.mxc .bar{display:flex;height:5px;border-radius:3px;overflow:hidden;margin-top:4px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px}
+.plinfo .lbl{font-size:14px;display:inline;font-weight:700;color:var(--ink)}
+.dp{min-width:180px;font:14px/1.4 "Schibsted Grotesk",system-ui,sans-serif}
+.dp b{display:block;margin-bottom:8px;font-size:15px}
+.dpb{display:grid;gap:6px}
+.dpb button{height:40px;border:0;border-radius:20px;background:#1a73e8;color:#fff;font:600 14px/1 inherit;cursor:pointer}
+.dpb button+button{background:#e8eef7;color:#15181c}
 .me{width:38px;height:38px;display:grid;place-items:center}
 
 .btn{height:48px;border-radius:24px;border:0;background:var(--blue);color:#fff;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
@@ -172,7 +189,7 @@ body.playing #fabs{bottom:calc(150px + env(safe-area-inset-bottom))}
 </section>
 <div id="toast" role="status"></div>
 <div id="navTop" hidden><div class="turn"><span id="nArrow"></span><div><b id="nDist"></b><span id="nText"></span></div></div><div id="nThen"></div><div id="navWx"></div></div>
-<div id="player" hidden><div class="plrow"><button id="plPlay" class="ib" aria-label="Play"></button><div class="plinfo"><b id="plTime"></b><small id="plWhat"></small></div><button id="plClose" class="ib" aria-label="Close preview"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><input type="range" id="plSlider" min="0" max="100" value="0" aria-label="Trip time"><div class="legend"><span><i style="background:#28b43c"></i>Light</span><span><i style="background:#fadc28"></i>Moderate</span><span><i style="background:#fa8c14"></i>Heavy</span><span><i style="background:#e62828"></i>Intense</span><span><i style="background:#5a8cff"></i>Snow</span><em>Simulated from forecast</em></div></div>
+<div id="player" hidden><div class="plrow"><button id="plPlay" class="ib" aria-label="Play"></button><div class="plinfo"><b id="plTime"></b><small id="plWhat"></small></div><button id="plClose" class="ib" aria-label="Close preview"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><input type="range" id="plSlider" min="0" max="100" value="0" aria-label="Trip time"><div class="legend" id="plLegend"></div></div>
 <div id="navBot" hidden><div><b id="nEta"></b><small id="nLeft"></small></div><button id="nMute" aria-label="Mute voice"></button><button id="nEnd">End</button></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -217,6 +234,18 @@ function classify(code,precip,gust,vis,temp){
  return c;
 }
 
+/* trail colour for a forecast hour, on the same scale as the radar */
+function condColor(w){
+ if(!w)return'#1a73e8';
+ if(w.k==='storm')return'#d62d3a';
+ if(w.k==='ice')return'#ff4fa3';
+ if(w.pr>=0.004)return radarHex(w.pr,w.k==='snow'?1:0);
+ if(w.k==='snow')return'#b794f6';
+ if(w.k==='rain')return'#7ccf6f';
+ if(w.k==='fog')return'#8d96a0';
+ return'#1a73e8';
+}
+const LEGEND='<span><i style="background:#1a73e8"></i>Dry</span><span><i style="background:#7ccf6f"></i>Light</span><span><i style="background:#2fb344"></i>Moderate</span><span><i style="background:#f2c419"></i>Heavy</span><span><i style="background:#f57c1f"></i>Very heavy</span><span><i style="background:#d62d3a"></i>Intense / storm</span><span><i style="background:#8a3ffc"></i>Snow</span><span><i style="background:#ff4fa3"></i>Ice</span><span><i style="background:#8d96a0"></i>Fog</span>';
 /* ---------- map ---------- */
 const dark=matchMedia('(prefers-color-scheme: dark)').matches;
 const map=L.map('map',{zoomControl:false,attributionControl:true}).setView([33.45,-88.8],7);
@@ -256,6 +285,7 @@ function showSugg(list){
  box.querySelectorAll('button').forEach(b=>b.onclick=()=>pick(list[+b.dataset.i]));
 }
 function pick(p){
+ if(p.none)return;
  if(p.gps){showSugg([]);$('#from').blur();locate(ll=>{S.from={...ll,name:'Your location'};$('#from').value='Your location';go()});return}
  const inp=active==='from'?$('#from'):$('#to');
  S[active]=p;inp.value=p.name;showSugg([]);inp.blur();
@@ -263,17 +293,21 @@ function pick(p){
  if(active==='from'&&!S.to)$('#to').focus();else go();
 }
 async function search(q){
- const id=++qId;const c=map.getCenter();
- try{
-  const r=await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=en&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}`);
-  const j=await r.json();if(id!==qId)return;
-  showSugg(j.features.map(f=>{const t=fmt(f.properties);return{name:t.n,sub:t.sub,lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0]}}));
- }catch(e){if(id===qId)toast('Search is offline — check your connection')}
+ const id=++qId;const c=map.getCenter(),isAddr=/\d/.test(q);
+ const photon=fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=en&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}`).then(r=>r.json()).then(j=>j.features.map(f=>{const t=fmt(f.properties);return{name:t.n,sub:t.sub,lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0]}})).catch(()=>null);
+ // Nominatim knows US house numbers (including TIGER address ranges) that Photon often misses
+ const nomi=isAddr?fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&countrycodes=us&q=${encodeURIComponent(q)}`).then(r=>r.json()).then(j=>j.map(x=>{const a=x.address||{};const street=[a.house_number,a.road].filter(Boolean).join(' ');const town=a.city||a.town||a.village||a.hamlet||a.county;return{name:street||x.name||x.display_name.split(',')[0],sub:[street&&x.name&&x.name!==a.road?x.name:null,town,a.state,a.postcode].filter(Boolean).join(', '),lat:+x.lat,lon:+x.lon}})).catch(()=>null):Promise.resolve([]);
+ const [pa,na]=await Promise.all([photon,nomi]);if(id!==qId)return;
+ if(pa==null&&na==null){toast('Search is offline — check your connection');return}
+ const seen=new Set(),list=[];
+ for(const x of [...(na||[]),...(pa||[])]){const k=(x.name+'|'+x.sub).toLowerCase();if(seen.has(k))continue;seen.add(k);list.push(x)}
+ showSugg(list.slice(0,8));
+ if(!list.length)showSugg([{name:'No matches',sub:'Try adding the city, or tap the map to drop a pin',none:true}]);
 }
 for(const k of ['from','to']){
  const inp=$('#'+k);
  inp.addEventListener('focus',()=>{active=k;inp.select();if(!inp.value.trim()||inp.value==='Your location'){const rec=store.get('ww-recent',[]);const list=k==='from'?[{name:'Your location',sub:'Use GPS',gps:true},...rec]:rec;showSugg(list)}});
- inp.addEventListener('input',()=>{active=k;S[k]=null;clearTimeout(qT);const q=inp.value.trim();if(q.length<3){showSugg([]);return}qT=setTimeout(()=>search(q),300)});
+ inp.addEventListener('input',()=>{active=k;S[k]=null;clearTimeout(qT);const q=inp.value.trim();if(q.length<3){showSugg([]);return}qT=setTimeout(()=>search(q),/\d/.test(q)?650:300)});
 }
 $('#top').addEventListener('submit',e=>{e.preventDefault();const b=$('#sugg button');if(b)b.click()});
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#top'))showSugg([])});
@@ -339,12 +373,14 @@ function simulate(dep){
  }
  return{dep,arr:t,adj:t-dep,risk:risk/(S.route.dur||1),out,worst:Math.max(...out.map(o=>o.w.sev))};
 }
+const better=(a,b)=>a.risk<b.risk-0.02||(Math.abs(a.risk-b.risk)<=0.02&&a.adj<b.adj-60);
 function plan(){
- S.cards=S.routes.map(r=>{S.route=r;return simulate(S.base+S.opt*3600)});
- S.route=S.routes[S.r];
- S.opts=[];for(let h=0;h<=8;h++)S.opts.push(simulate(S.base+h*3600));
- const best=S.opts.reduce((b,o,i)=>o.risk<S.opts[b].risk-0.02||(Math.abs(o.risk-S.opts[b].risk)<=0.02&&o.adj<S.opts[b].adj-60)?i:b,0);
- S.best=best;render();
+ // every route at every departure time
+ S.mat=S.routes.map(r=>{S.route=r;const row=[];for(let h=0;h<=8;h++)row.push(simulate(S.base+h*3600));return row});
+ S.route=S.routes[S.r];S.opts=S.mat[S.r];S.cards=S.mat.map(row=>row[S.opt]);
+ S.best=S.opts.reduce((b,o,i)=>better(o,S.opts[b])?i:b,0);
+ S.safe=S.mat[0].map((_,h)=>S.mat.reduce((b,row,r)=>better(row[h],S.mat[b][h])?r:b,0));
+ render();
 }
 
 /* ---------- formatting ---------- */
@@ -357,7 +393,7 @@ const toLocalInput=t=>{const d=new Date(t*1000);const p=x=>String(x).padStart(2,
 function groups(out){
  const g=[];for(let k=0;k<out.length;k++){const o=out[k],last=g[g.length-1];
   if(last&&last.label===o.w.label){last.end=o;last.temps.push(o.w.temp);last.pop=Math.max(last.pop,o.w.pop||0)}
-  else g.push({label:o.w.label,k:o.w.k,sev:o.w.sev,start:o,end:o,temps:[o.w.temp],pop:o.w.pop||0})}
+  else g.push({w:o.w,label:o.w.label,k:o.w.k,sev:o.w.sev,start:o,end:o,temps:[o.w.temp],pop:o.w.pop||0})}
  return g;
 }
 
@@ -367,20 +403,20 @@ function render(){
  // map
  lay.clearLayers();
  S.routes.forEach((x,i)=>{if(i===S.r)return;const ln=x.co.map(c=>[c[1],c[0]]);
-  L.polyline(ln,{color:'#7b8794',weight:7,opacity:.75}).addTo(lay).on('click',()=>{S.r=i;plan()});
-  L.polyline(ln,{opacity:0,weight:24}).addTo(lay).on('click',()=>{S.r=i;plan()})});
+  L.polyline(ln,{color:'#7b8794',weight:7,opacity:.75,bubblingMouseEvents:false}).addTo(lay).on('click',()=>{S.r=i;plan()});
+  L.polyline(ln,{opacity:0,weight:24,bubblingMouseEvents:false}).addTo(lay).on('click',()=>{S.r=i;plan()})});
  const all=R.co.map(c=>[c[1],c[0]]);
- L.polyline(all,{color:'#000',opacity:.18,weight:11}).addTo(lay);
+ L.polyline(all,{color:'#000',opacity:.18,weight:11,interactive:false}).addTo(lay);
  for(let k=0;k<o.out.length-1;k++){
   const a=o.out[k].i,b=o.out[k+1].i,s=o.out[k].w.sev;
-  L.polyline(all.slice(a,b+1),{color:SEVHEX[s],weight:7,opacity:.95,lineCap:'round'}).addTo(lay);
+  L.polyline(all.slice(a,b+1),{color:condColor(o.out[k].w),weight:7,opacity:.95,lineCap:'round',interactive:false}).addTo(lay);
  }
  const mk=(ll,html,sz)=>L.marker(ll,{icon:L.divIcon({className:'',html,iconSize:[sz,sz],iconAnchor:[sz/2,sz/2]})}).addTo(lay);
  mk(all[0],'<div class="dot" style="background:#fff;border-color:#1a73e8;border-width:4px"></div>',18);
  mk(all[all.length-1],'<div class="dot" style="background:#d62d3a"></div>',18);
  for(const gr of g){
   const m=gr.start,ll=[m.lat,m.lon];
-  const mm=mk(ll,`<div class="pin" style="color:${SEVHEX[gr.sev]}">${icon(gr.k,22)}</div>`,34);
+  const mm=mk(ll,`<div class="pin" style="color:${condColor(gr.w)}">${icon(gr.k,22)}</div>`,34);
   mm.bindPopup(`<b>${esc(gr.label)}</b><br>${esc(dayClock(gr.start.at))}${gr.end!==gr.start?' – '+esc(clock(gr.end.at)):''}<br>${Math.round(gr.temps[0])}°F · mile ${Math.round(m.mi)}`);
  }
  if(S.nav){navTick();return}
@@ -392,9 +428,9 @@ function render(){
  if(!bad.length)head=`${icon(o.out[0].w.k)}<span>No rain, snow or storms on the drive</span>`;
  else{const w=bad.reduce((a,b)=>b.sev>a.sev?b:a);head=`${icon(w.k)}<span class="sev${w.sev}">${esc(w.label)} around ${esc(clock(w.start.at))}, near mile ${Math.round(w.start.mi)}<span class="near" data-lat="${w.start.lat}" data-lon="${w.start.lon}"></span></span>`}
  const bestO=S.opts[S.best];
- const strip=o.out.slice(0,-1).map((p,k)=>`<i style="flex:${(o.out[k+1].t-p.t)||1};background:${SEVC[p.w.sev]}"></i>`).join('');
+ const strip=o.out.slice(0,-1).map((p,k)=>`<i style="flex:${(o.out[k+1].t-p.t)||1};background:${condColor(p.w)}"></i>`).join('');
  const chips=S.opts.map((x,i)=>{
-  const bar=x.out.slice(0,-1).map((p,k)=>`<i style="flex:${(x.out[k+1].t-p.t)||1};background:${SEVC[p.w.sev]}"></i>`).join('');
+  const bar=x.out.slice(0,-1).map((p,k)=>`<i style="flex:${(x.out[k+1].t-p.t)||1};background:${condColor(p.w)}"></i>`).join('');
   return`<button class="chip${i===S.opt?' sel':''}" data-i="${i}"><b>${i===0&&Math.abs(S.base-roundNow())<400?'Now':esc(clock(x.dep))}${i===S.best&&S.best!==0?'<span class="best">BEST</span>':''}</b><small>${dur(x.adj)}${x.adj-R.dur>90?' (+'+Math.round((x.adj-R.dur)/60)+')':''}</small><span class="bar">${bar}</span></button>`}).join('');
  const rows=g.map(gr=>{
   const lo=Math.round(Math.min(...gr.temps)),hi=Math.round(Math.max(...gr.temps));
@@ -404,7 +440,7 @@ function render(){
  const fastest=Math.min(...S.cards.map(c=>c.adj));
  const routeCards=S.routes.length<2?'':`<h3>Routes · tap one to switch</h3><div class="routes">${S.cards.map((c,i)=>{
   const wb=c.out.filter(p=>p.w.sev>0).reduce((m,p)=>!m||p.w.sev>m.w.sev?p:m,null);
-  const bar=c.out.slice(0,-1).map((p,k)=>`<i style="flex:${(c.out[k+1].t-p.t)||1};background:${SEVC[p.w.sev]}"></i>`).join('');
+  const bar=c.out.slice(0,-1).map((p,k)=>`<i style="flex:${(c.out[k+1].t-p.t)||1};background:${condColor(p.w)}"></i>`).join('');
   return`<button class="rt${i===S.r?' sel':''}" data-r="${i}"><span><b>${dur(c.adj)}</b><br><small>${S.routes[i].via?'via '+esc(S.routes[i].via):'Route '+(i+1)}</small></span><span class="r"><small>${(S.routes[i].dist/1609.34).toFixed(0)} mi</small><br><small class="sev${wb?wb.w.sev:0}">${wb?esc(wb.w.label):'No bad weather'}</small>${c.adj===fastest&&S.routes.length>1?'<br><small style="color:#188038;font-weight:700">Fastest</small>':''}</span><span class="bar">${bar}</span></button>`}).join('')}</div>`;
  const outRange=o.out.some(p=>p.w.out);
  setSheet(`
@@ -416,7 +452,9 @@ function render(){
  <div class="body">
   <div class="strip" aria-label="Weather along the route">${strip}</div>
   <div class="ends"><span>${esc(clock(o.dep))} · ${esc(S.from.name)}</span><span>${esc(clock(o.arr))}</span></div>
+  <div class="legend" style="margin-top:8px">${LEGEND}</div>
   ${routeCards}
+  ${S.routes.length<2?'':`<h3>Safest route for each departure time</h3><div class="mx" style="grid-template-columns:64px repeat(${S.routes.length},minmax(0,1fr))"><span></span>${S.routes.map((x,i)=>`<span class="mxh">${esc(x.via?x.via.split(/[,;]/)[0]:'Route '+(i+1))}</span>`).join('')}${S.mat[0].map((_,h)=>`<span class="mxt">${h===0&&Math.abs(S.base-roundNow())<400?'Now':esc(clock(S.mat[0][h].dep))}</span>${S.mat.map((row,r)=>{const x=row[h];return`<button class="mxc${r===S.r&&h===S.opt?' sel':''}${S.safe[h]===r?' safe':''}" data-r="${r}" data-h="${h}" aria-label="Route ${r+1} leaving ${esc(clock(x.dep))}"><b>${dur(x.adj)}</b>${S.safe[h]===r?'<em>Safest</em>':''}<span class="bar">${x.out.slice(0,-1).map((p,k)=>`<i style="flex:${(x.out[k+1].t-p.t)||1};background:${condColor(p.w)}"></i>`).join('')}</span></button>`}).join('')}`).join('')}</div>`}
   <h3>When to leave</h3>
   <div class="deps">${chips}</div>
   ${S.best!==S.opt&&bestO.risk<o.risk-0.05?`<p class="note" style="margin-top:4px">${S.best===0?'Leaving at the start time':'Leaving at '+esc(clock(bestO.dep))} avoids the worst of it.</p>`:''}
@@ -430,6 +468,7 @@ function render(){
  document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{S.opt=+c.dataset.i;plan()});
  document.querySelectorAll('.rt').forEach(c=>c.onclick=()=>{S.r=+c.dataset.r;plan()});
  $('#startBtn').onclick=startNav;
+ document.querySelectorAll('.mxc').forEach(c=>c.onclick=()=>{S.r=+c.dataset.r;S.opt=+c.dataset.h;plan()});
  $('#playBtn').onclick=openPlayer;
  $('#previewBtn').onclick=()=>{const l=$('#stepList');l.hidden=!l.hidden;$('#previewBtn').textContent=l.hidden?'Step list':'Hide steps'};
  $('#when').onchange=e=>{const v=e.target.value;if(!v)return;S.base=new Date(v).getTime()/1000;S.opt=0;plan()};
@@ -550,7 +589,7 @@ function navTick(){
  navRadarTick();
  $('#nEta').textContent=dur(rem);$('#nLeft').textContent=`${fdist(left)} · arrive ${clock(now+rem)}`;
  const wb=$('#navWx');
- if(wxNext){const m=Math.round(wxNext.inS/60);wb.style.background=SEVHEX[wxNext.w.sev];wb.style.color=wxNext.w.sev===1?'#1b1b1b':'#fff';
+ if(wxNext){const m=Math.round(wxNext.inS/60);{const cc=condColor(wxNext.w);wb.style.background=cc;wb.style.color=['#f2c419','#7ccf6f','#b794f6','#2fb344'].includes(cc)?'#1b1b1b':'#fff'}
   wb.innerHTML=`${icon(wxNext.w.k,20)}<span>${esc(wxNext.w.label)} ${m<1?'here now':'ahead in '+dur(wxNext.inS)}</span>`;
   const key='wx'+wxNext.w.label;
   if(m<=10&&m>=1&&wxNext.w.sev>=2&&!N.spoken[key]){N.spoken[key]=1;setTimeout(()=>say(`Heads up, ${wxNext.w.label.toLowerCase()} ahead in about ${m} minutes`),2500)}}
@@ -559,47 +598,71 @@ function navTick(){
 
 /* ---------- simulated forecast radar ---------- */
 // A grid of hourly forecasts over the trip area, drawn like radar and animated through time.
-const RG={key:null,grid:null,b:null,ov:null,cv:null,n:13};
+// Rows are spaced evenly in map (Mercator) space so the picture lines up exactly with the map.
+const RG={key:null,grid:null,b:null,ov:null,cv:null,n:18};
+const mY=lat=>Math.log(Math.tan(Math.PI/4+lat*Math.PI/360));
+const mLat=y=>(2*Math.atan(Math.exp(y))-Math.PI/2)*180/Math.PI;
 async function loadGrid(){
  const co=S.route.co;let s=90,w=180,n=-90,e=-180;
  for(const c of co){if(c[1]<s)s=c[1];if(c[1]>n)n=c[1];if(c[0]<w)w=c[0];if(c[0]>e)e=c[0]}
- const pad=Math.max(0.35,(n-s)*0.25,(e-w)*0.25);s-=pad;n+=pad;w-=pad;e+=pad;
+ const pad=Math.max(0.3,(n-s)*0.2,(e-w)*0.2);s-=pad;n+=pad;w-=pad;e+=pad;
  const key=[s,w,n,e].map(x=>x.toFixed(2)).join();if(RG.key===key&&RG.grid)return true;
- const G=RG.n,la=[],lo=[];
- for(let r=0;r<G;r++)for(let c=0;c<G;c++){la.push((n-(n-s)*r/(G-1)).toFixed(3));lo.push((w+(e-w)*c/(G-1)).toFixed(3))}
+ const G=RG.n,la=[],lo=[],yN=mY(n),yS=mY(s);
+ for(let r=0;r<G;r++)for(let c=0;c<G;c++){la.push(mLat(yN-(yN-yS)*r/(G-1)).toFixed(3));lo.push((w+(e-w)*c/(G-1)).toFixed(3))}
  const q=new URLSearchParams({latitude:la.join(','),longitude:lo.join(','),hourly:'precipitation,weather_code',precipitation_unit:'inch',timeformat:'unixtime',forecast_days:'4',timezone:'GMT'});
  try{
   let j=await fetch('https://api.open-meteo.com/v1/forecast?'+q).then(r=>r.json());
   if(j.error)throw 0;if(!Array.isArray(j))j=[j];
-  RG.grid=j.map(x=>x.hourly);RG.key=key;RG.b=[[s,w],[n,e]];return true;
+  RG.grid=j.map(x=>x.hourly);RG.key=key;RG.b=[[s,w],[n,e]];RG.yN=yN;RG.yS=yS;return true;
  }catch(e){toast('Radar forecast isn’t available right now');return false}
 }
-function radarColor(p,snow){
+const typeOf=c=>c===56||c===57||c===66||c===67?2:(c>=71&&c<=77)||c===85||c===86?1:0; // 0 rain, 1 snow, 2 ice
+/* one colour scale shared by the radar, the trail and the car */
+function radarHex(p,type){
  if(p<0.004)return null;
- if(snow)return p<0.02?[150,190,255,120]:p<0.06?[90,140,255,165]:p<0.15?[70,80,230,190]:[150,60,220,210];
- return p<0.01?[110,210,110,110]:p<0.04?[40,180,60,150]:p<0.1?[250,220,40,175]:p<0.25?[250,140,20,195]:p<0.5?[230,40,40,210]:[190,30,140,220];
+ if(type===1)return p<0.03?'#b794f6':'#8a3ffc';
+ if(type===2)return'#ff4fa3';
+ return p<0.02?'#7ccf6f':p<0.08?'#2fb344':p<0.2?'#f2c419':p<0.4?'#f57c1f':'#d62d3a';
+}
+function radarLabel(p,type){
+ if(p<0.004)return'Dry';
+ if(type===1)return p<0.03?'Light snow':'Snow';
+ if(type===2)return'Freezing rain';
+ return p<0.02?'Light rain':p<0.08?'Moderate rain':p<0.2?'Heavy rain':p<0.4?'Very heavy rain':'Intense rain';
+}
+const hexRgb=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+/* values of the grid at time t, interpolated between forecast hours */
+function frameAt(t){
+ const G=RG.n,h0=RG.grid[0].time,hf=Math.max(0,Math.min(h0.length-1.001,(t-h0[0])/3600)),hi=Math.floor(hf),ht=hf-hi;
+ const P=new Float32Array(G*G),TY=new Uint8Array(G*G);
+ for(let k=0;k<G*G;k++){const h=RG.grid[k];if(!h)continue;const a=h.precipitation[hi]||0,b=h.precipitation[hi+1]||0;P[k]=a+(b-a)*ht;TY[k]=typeOf(h.weather_code[ht<0.5?hi:hi+1])}
+ return{P,TY};
+}
+function sampleFrame(F,gx,gy){
+ const G=RG.n;gx=Math.max(0,Math.min(G-1,gx));gy=Math.max(0,Math.min(G-1,gy));
+ const r0=Math.min(G-2,Math.floor(gy)),c0=Math.min(G-2,Math.floor(gx)),fy=gy-r0,fx=gx-c0;
+ const i00=r0*G+c0,i01=i00+1,i10=i00+G,i11=i10+1;
+ const p=(F.P[i00]*(1-fx)+F.P[i01]*fx)*(1-fy)+(F.P[i10]*(1-fx)+F.P[i11]*fx)*fy;
+ // type from the nearest grid point
+ const near=(fy<0.5?r0:r0+1)*G+(fx<0.5?c0:c0+1);
+ return{p,type:F.TY[near]};
+}
+function fieldAt(lat,lon,t,F){
+ F=F||frameAt(t);const G=RG.n,[[s,w],[n,e]]=RG.b;
+ return sampleFrame(F,(lon-w)/(e-w)*(G-1),(RG.yN-mY(lat))/(RG.yN-RG.yS)*(G-1));
 }
 function drawRadar(t){
  if(!RG.grid)return;
- const G=RG.n,W=200,H=200;
+ const W=220,H=220;
  if(!RG.cv){RG.cv=document.createElement('canvas');RG.cv.width=W;RG.cv.height=H}
  const ctx=RG.cv.getContext&&RG.cv.getContext('2d');if(!ctx)return;
- const h0=RG.grid[0].time,hf=Math.max(0,Math.min(h0.length-1.001,(t-h0[0])/3600)),hi=Math.floor(hf),ht=hf-hi;
- const P=new Float32Array(G*G),SN=new Uint8Array(G*G);
- for(let k=0;k<G*G;k++){const h=RG.grid[k];if(!h){continue}const a=h.precipitation[hi]||0,b=h.precipitation[hi+1]||0;P[k]=a+(b-a)*ht;
-  const c=h.weather_code[ht<0.5?hi:hi+1];SN[k]=(c>=71&&c<=77)||c===85||c===86?1:0}
- const img=ctx.createImageData(W,H),d=img.data;
- for(let y=0;y<H;y++){const gy=y/(H-1)*(G-1),r0=Math.min(G-2,Math.floor(gy)),fy=gy-r0;
-  for(let x=0;x<W;x++){const gx=x/(W-1)*(G-1),c0=Math.min(G-2,Math.floor(gx)),fx=gx-c0;
-   const i00=r0*G+c0,i01=i00+1,i10=i00+G,i11=i10+1;
-   // a little ripple so it reads as radar cells, not a smooth blur
-   const rip=1+0.35*Math.sin(x*0.21+y*0.13+t/900)*Math.sin(y*0.19-x*0.07+t/1300);
-   const p=((P[i00]*(1-fx)+P[i01]*fx)*(1-fy)+(P[i10]*(1-fx)+P[i11]*fx)*fy)*rip;
-   const sn=(SN[i00]+SN[i01]+SN[i10]+SN[i11])>=2;
-   const col=radarColor(p,sn);if(!col)continue;const o=(y*W+x)*4;d[o]=col[0];d[o+1]=col[1];d[o+2]=col[2];d[o+3]=col[3]}}
+ const F=frameAt(t),G=RG.n,img=ctx.createImageData(W,H),d=img.data;
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+  const v=sampleFrame(F,x/(W-1)*(G-1),y/(H-1)*(G-1)),hx=radarHex(v.p,v.type);if(!hx)continue;
+  const c=hexRgb(hx),o=(y*W+x)*4;d[o]=c[0];d[o+1]=c[1];d[o+2]=c[2];d[o+3]=150}
  ctx.putImageData(img,0,0);
  const url=RG.cv.toDataURL();
- if(RG.ov)RG.ov.setUrl(url);else RG.ov=L.imageOverlay(url,RG.b,{pane:'radar',opacity:.85,className:'simradar'}).addTo(map);
+ if(RG.ov)RG.ov.setUrl(url);else RG.ov=L.imageOverlay(url,RG.b,{pane:'radar',opacity:.8,className:'simradar'}).addTo(map);
 }
 function clearSimRadar(){if(RG.ov){map.removeLayer(RG.ov);RG.ov=null}}
 
@@ -612,26 +675,38 @@ function posAt(o,t){
  const tr=a.t+fr*(b.t-a.t);
  let lo=a.i,hi=b.i;while(hi-lo>1){const m=(lo+hi)>>1;if(R.T[m]<tr)lo=m;else hi=m}
  const f2=(tr-R.T[lo])/((R.T[hi]-R.T[lo])||1),c1=R.co[lo],c2=R.co[hi];
- return{ll:[c1[1]+(c2[1]-c1[1])*f2,c1[0]+(c2[0]-c1[0])*f2],k:fr<0.5?k:k+1};
+ return{ll:[c1[1]+(c2[1]-c1[1])*f2,c1[0]+(c2[0]-c1[0])*f2],k:fr<0.5?k:k+1,ci:lo};
 }
 
-/* the trip player */
-const PL={on:false,t:0,play:false,raf:null,car:null,lastTs:0};
+/* the trip player: radar, trail and car all read the same forecast grid */
+const PL={on:false,t:0,play:false,raf:null,car:null,lastTs:0,trail:null};
 async function openPlayer(){
  const btn=$('#playBtn');if(btn){btn.disabled=true;btn.textContent='Loading radar…'}
  const ok=await loadGrid();if(btn){btn.disabled=false;btn.innerHTML=PLAYTXT}
  if(!ok)return;
  PL.on=true;PL.o=S.opts[S.opt];PL.t=PL.o.dep;
  if(radar){map.removeLayer(radar);radar=null;$('#radarBtn').classList.remove('on')}
- sheet.classList.add('min');sizeFabs();$('#player').hidden=false;document.body.classList.add('playing');
- map.fitBounds(L.latLngBounds(S.route.co.map(c=>[c[1],c[0]])),{paddingTopLeft:[30,170],paddingBottomRight:[30,190]});
- $('#plSlider').max=Math.round(PL.o.arr-PL.o.dep);$('#plSlider').value=0;
+ $('#player').hidden=false;document.body.classList.add('playing');
+ // trail: each stretch coloured by the radar at the moment the car gets there
+ const R=S.route,o=PL.o;PL.trail=L.layerGroup().addTo(map);
+ const STEP=Math.max(1,Math.floor(R.co.length/160));
+ for(let i=0;i<R.co.length-1;i+=STEP){
+  const j=Math.min(R.co.length-1,i+STEP),tr=R.T[i];
+  let k=0;while(k<o.out.length-2&&o.out[k+1].t<tr)k++;const a=o.out[k],b=o.out[k+1];
+  const at=a.at+((tr-a.t)/((b.t-a.t)||1))*(b.at-a.at);
+  const v=fieldAt(R.co[i][1],R.co[i][0],at);
+  L.polyline(R.co.slice(i,j+1).map(c=>[c[1],c[0]]),{color:radarHex(v.p,v.type)||'#1a73e8',weight:8,opacity:1,lineCap:'round',interactive:false}).addTo(PL.trail);
+ }
+ map.removeLayer(lay);
+ map.fitBounds(L.latLngBounds(R.co.map(c=>[c[1],c[0]])),{paddingTopLeft:[30,170],paddingBottomRight:[30,200]});
+ $('#plSlider').max=Math.round(o.arr-o.dep);$('#plSlider').value=0;
  playerFrame();setPlay(true);
 }
 function closePlayer(){
  PL.on=false;setPlay(false);$('#player').hidden=true;document.body.classList.remove('playing');
- clearSimRadar();if(PL.car){map.removeLayer(PL.car);PL.car=null}
- sheet.classList.remove('min');sizeFabs();
+ clearSimRadar();if(PL.car){map.removeLayer(PL.car);PL.car=null}if(PL.trail){map.removeLayer(PL.trail);PL.trail=null}
+ if(!map.hasLayer(lay))map.addLayer(lay);
+ sizeFabs();
 }
 function setPlay(v){
  PL.play=v;$('#plPlay').innerHTML=v?'<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>':'<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>';
@@ -641,34 +716,36 @@ function setPlay(v){
 }
 function step(ts){
  if(!PL.play)return;
- if(PL.lastTs){const dt=(ts-PL.lastTs)/1000;const total=PL.o.arr-PL.o.dep;PL.t+=dt*total/20;// whole trip plays in about 20 s
+ if(PL.lastTs){const dt=(ts-PL.lastTs)/1000;const total=PL.o.arr-PL.o.dep;PL.t+=dt*total/24;// whole trip plays in about 24 s
   if(PL.t>=PL.o.arr){PL.t=PL.o.arr;playerFrame();setPlay(false);return}}
  PL.lastTs=ts;
- if(!PL.fr||ts-PL.fr>70){PL.fr=ts;playerFrame()}
+ if(!PL.fr||ts-PL.fr>80){PL.fr=ts;playerFrame()}
  PL.raf=requestAnimationFrame(step);
 }
 function playerFrame(){
- const o=PL.o,t=PL.t,p=posAt(o,t),w=o.out[Math.min(p.k,o.out.length-1)].w;
+ const o=PL.o,t=PL.t,p=posAt(o,t);
  drawRadar(t);
- const html=`<div class="pin" style="color:${SEVHEX[w.sev]};width:36px;height:36px"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M5 11l1.6-4.5A2 2 0 0 1 8.5 5h7a2 2 0 0 1 1.9 1.5L19 11a2 2 0 0 1 2 2v4h-2v2h-3v-2H8v2H5v-2H3v-4a2 2 0 0 1 2-2zm2.2 0h9.6l-1.1-3.3a1 1 0 0 0-1-.7H9.3a1 1 0 0 0-1 .7z"/></svg></div>`;
- const ic=L.divIcon({className:'',html,iconSize:[36,36],iconAnchor:[18,18]});
+ const v=fieldAt(p.ll[0],p.ll[1],t),hx=radarHex(v.p,v.type)||'#1a73e8';
+ const html=`<div class="pin" style="color:${hx};width:38px;height:38px;border-width:3.5px"><svg width="20" height="20" viewBox="0 0 24 24" fill="#1d2025"><path d="M5 11l1.6-4.5A2 2 0 0 1 8.5 5h7a2 2 0 0 1 1.9 1.5L19 11a2 2 0 0 1 2 2v4h-2v2h-3v-2H8v2H5v-2H3v-4a2 2 0 0 1 2-2zm2.2 0h9.6l-1.1-3.3a1 1 0 0 0-1-.7H9.3a1 1 0 0 0-1 .7z"/></svg></div>`;
+ const ic=L.divIcon({className:'',html,iconSize:[38,38],iconAnchor:[19,19]});
  if(PL.car)PL.car.setLatLng(p.ll).setIcon(ic);else PL.car=L.marker(p.ll,{icon:ic,zIndexOffset:900}).addTo(map);
- const mi=Math.round(o.out[Math.min(p.k,o.out.length-1)].mi);
+ const R=S.route,mi=Math.round(R.D[p.ci]/1609.34),temp=o.out[Math.min(p.k,o.out.length-1)].w.temp;
  $('#plTime').textContent=dayClock(t);
- $('#plWhat').innerHTML=`${icon(w.k,18)}<span class="sev${w.sev}">${esc(w.label)}</span><span>· mile ${mi} · ${Math.round(w.temp)}°F</span>`;
+ $('#plWhat').innerHTML=`<i class="sw" style="background:${hx}"></i><b class="lbl">${esc(radarLabel(v.p,v.type))}</b><span>· mile ${mi}${temp!=null?' · '+Math.round(temp)+'°F':''}</span>`;
  $('#plSlider').value=Math.round(t-o.dep);
 }
 const PLAYTXT='<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>Play the drive with radar';
+$('#plLegend').innerHTML=LEGEND+'<em>Simulated from forecast</em>';
 $('#plPlay').onclick=()=>setPlay(!PL.play);
 $('#plClose').onclick=closePlayer;
 $('#plSlider').oninput=e=>{setPlay(false);PL.t=PL.o.dep+(+e.target.value);playerFrame()};
 
 /* live forecast radar while navigating */
+const NR={on:false,last:0};
 async function navRadar(on){
  if(!on){clearSimRadar();NR.on=false;return}
  if(!(await loadGrid()))return;NR.on=true;NR.last=0;navRadarTick();
 }
-const NR={on:false,last:0};
 function navRadarTick(){if(!NR.on)return;const now=Date.now()/1000;if(now-NR.last<60)return;NR.last=now;drawRadar(now)}
 
 /* ---------- radar overlay (RainViewer) ---------- */
@@ -683,8 +760,18 @@ $('#radarBtn').onclick=async()=>{
  }catch(e){toast('Radar isn’t available right now')}
 };
 
+/* ---------- drop a pin ---------- */
+map.on('click',async e=>{
+ if(S.nav||PL.on)return;
+ const ll={lat:e.latlng.lat,lon:e.latlng.lng};let name=`Pin at ${ll.lat.toFixed(4)}, ${ll.lon.toFixed(4)}`;
+ L.popup({autoPan:true}).setLatLng(e.latlng).setContent('<div class="dp"><b id="dpName">Dropped pin</b><div class="dpb"><button id="dpTo">Directions here</button><button id="dpFrom">Start from here</button></div></div>').openOn(map);
+ const set=k=>{map.closePopup();S[k]={...ll,name};$('#'+k).value=name;if(k==='from'&&!S.to){$('#to').focus();return}go()};
+ $('#dpTo').onclick=()=>set('to');$('#dpFrom').onclick=()=>set('from');
+ try{const j=await fetch(`https://photon.komoot.io/reverse?lat=${ll.lat}&lon=${ll.lon}&lang=en`).then(r=>r.json());const pr=j.features?.[0]?.properties;
+  if(pr){const t=fmt(pr);name=t.sub?`${t.n}, ${t.sub.split(', ')[0]}`:t.n;const el=document.getElementById('dpName');if(el)el.textContent=name}}catch(err){}
+});
 /* ---------- start ---------- */
-setSheet(`<div class="msg" style="padding-top:2px"><b style="color:var(--ink);font-size:18px">Where are you headed?</b><br>Type a destination. Weatherway checks the forecast at each point on the route for the time you'll reach it, then suggests the best time to leave.</div>`);
+setSheet(`<div class="msg" style="padding-top:2px"><b style="color:var(--ink);font-size:18px">Where are you headed?</b><br>Type a destination or tap the map. Weatherway checks the forecast at each point on the route for the time you'll reach it, then suggests the best time to leave.</div>`);
 if(navigator.permissions)navigator.permissions.query({name:'geolocation'}).then(p=>{if(p.state==='granted')locate(ll=>map.setView([ll.lat,ll.lon],11))}).catch(()=>{});
 addEventListener('resize',sizeFabs);
 }
