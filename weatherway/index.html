@@ -148,6 +148,9 @@ body.playing #sheet{display:none}
 body.playing #fabs{bottom:calc(150px + env(safe-area-inset-bottom))}
 .simradar{image-rendering:auto;filter:blur(2px)}
 .btn.wide{grid-column:1/-1}
+.wl{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.wl label{font-weight:400;font-size:13px;display:flex;gap:6px;align-items:center}
+.wl select{height:36px;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:var(--ink);font:600 15px/1 inherit;padding:0 8px}
 .mx{display:grid;gap:6px;align-items:center}
 .mxh{font-size:12px;font-weight:700;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mxt{font-size:14px;font-weight:600;white-space:nowrap}
@@ -430,10 +433,11 @@ function simulate(dep){
  }
  return{dep,arr:t,adj:t-dep,risk:risk/(S.route.dur||1),out,worst:Math.max(...out.map(o=>o.w.sev))};
 }
+S.hrs=+store.get('ww-hrs',8)||8;
 const better=(a,b)=>a.risk<b.risk-0.02||(Math.abs(a.risk-b.risk)<=0.02&&a.adj<b.adj-60);
 function plan(){
  // every route at every departure time
- S.mat=S.routes.map(r=>{S.route=r;const row=[];for(let h=0;h<=8;h++)row.push(simulate(S.base+h*3600));return row});
+ S.mat=S.routes.map(r=>{S.route=r;const row=[];for(let h=0;h<=S.hrs;h++)row.push(simulate(S.base+h*3600));return row});
  S.route=S.routes[S.r];S.opts=S.mat[S.r];S.cards=S.mat.map(row=>row[S.opt]);
  S.best=S.opts.reduce((b,o,i)=>better(o,S.opts[b])?i:b,0);
  S.safe=S.mat[0].map((_,h)=>S.mat.reduce((b,row,r)=>better(row[h],S.mat[b][h])?r:b,0));
@@ -512,7 +516,7 @@ function render(){
   <div class="legend" style="margin-top:8px">${LEGEND}</div>
   ${routeCards}
   ${S.routes.length<2?'':`<h3>Safest route for each departure time</h3><div class="mx" style="grid-template-columns:64px repeat(${S.routes.length},minmax(0,1fr))"><span></span>${S.routes.map((x,i)=>`<span class="mxh">${esc(x.via?x.via.split(/[,;]/)[0]:'Route '+(i+1))}</span>`).join('')}${S.mat[0].map((_,h)=>`<span class="mxt">${h===0&&Math.abs(S.base-roundNow())<400?'Now':esc(clock(S.mat[0][h].dep))}</span>${S.mat.map((row,r)=>{const x=row[h];return`<button class="mxc${r===S.r&&h===S.opt?' sel':''}${S.safe[h]===r?' safe':''}" data-r="${r}" data-h="${h}" aria-label="Route ${r+1} leaving ${esc(clock(x.dep))}"><b>${dur(x.adj)}</b>${S.safe[h]===r?'<em>Safest</em>':''}<span class="bar">${x.out.slice(0,-1).map((p,k)=>`<i style="flex:${(x.out[k+1].t-p.t)||1};background:${condColor(p.w)}"></i>`).join('')}</span></button>`}).join('')}`).join('')}</div>`}
-  <h3>When to leave</h3>
+  <h3 class="wl">When to leave <label>Compare the next <select id="hrs">${[3,6,8,12,24,48].map(n=>`<option value="${n}"${n===S.hrs?' selected':''}>${n} hours</option>`).join('')}</select></label></h3>
   <div class="deps">${chips}</div>
   ${S.best!==S.opt&&bestO.risk<o.risk-0.05?`<p class="note" style="margin-top:4px">${S.best===0?'Leaving at the start time':'Leaving at '+esc(clock(bestO.dep))} avoids the worst of it.</p>`:''}
   <label class="when">Starting from <input type="datetime-local" id="when" value="${toLocalInput(S.base)}"></label>
@@ -525,6 +529,7 @@ function render(){
  document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{S.opt=+c.dataset.i;plan()});
  document.querySelectorAll('.rt').forEach(c=>c.onclick=()=>{S.r=+c.dataset.r;plan()});
  $('#startBtn').onclick=startNav;
+ $('#hrs').onchange=e=>{S.hrs=+e.target.value;store.set('ww-hrs',S.hrs);if(S.opt>S.hrs)S.opt=0;plan()};
  document.querySelectorAll('.mxc').forEach(c=>c.onclick=()=>{S.r=+c.dataset.r;S.opt=+c.dataset.h;plan()});
  $('#playBtn').onclick=openPlayer;
  $('#previewBtn').onclick=()=>{const l=$('#stepList');l.hidden=!l.hidden;$('#previewBtn').textContent=l.hidden?'Step list':'Hide steps'};
