@@ -398,13 +398,18 @@ async function go(re){
   if(r.code!=='Ok'||!r.routes?.length)throw new Error(`No ${M.verb} route found between those places.`);
   const routes=r.routes.slice(0,3).map(rt=>{
    const co=rt.geometry.coordinates,an=rt.legs[0].annotation;
-   const T=[0],D=[0];for(let i=0;i<an.duration.length;i++){T.push(T[i]+an.duration[i]);D.push(D[i]+an.distance[i])}
-   const ks=rt.duration/(T[T.length-1]||1);for(let i=0;i<T.length;i++)T[i]*=ks;
+   // OpenStreetMap routing assumes European-style speeds; US highways run faster, so lift
+   // open-road speeds to match real drive times (towns and side streets stay as they are)
+   const T=[0],D=[0];
+   for(let i=0;i<an.duration.length;i++){
+    let dt=an.duration[i];const dd=an.distance[i];
+    if(S.mode==='car'&&dt>0&&dd>0){const v=dd/dt*3.6,f=v>=70?1.32:v>=50?1.25:v>=35?1.12:1;dt=dd/(Math.min(v*f,121)/3.6)}
+    T.push(T[i]+dt);D.push(D[i]+dd)}
    const n=Math.max(4,Math.min(30,Math.round(rt.distance/(S.mode==='car'?14000:3000))));
    const idx=[];let j=0;for(let s=0;s<=n;s++){const tgt=rt.distance*s/n;while(j<D.length-1&&D[j]<tgt)j++;if(!idx.includes(j))idx.push(j)}
    const pts=idx.map(i=>({i,lat:co[i][1],lon:co[i][0],t:T[i],mi:D[i]/1609.34}));
    let ci=0;const steps=rt.legs[0].steps.map(st=>{const L0=st.maneuver.location;let bi=ci,bd=1e18;for(let q=ci;q<Math.min(co.length,ci+4000);q++){const dd=(co[q][0]-L0[0])**2+(co[q][1]-L0[1])**2;if(dd<bd){bd=dd;bi=q}if(bd<1e-12)break}ci=bi;return{...st,ci:bi}});
-   return{co,T,D,pts,steps,dur:rt.duration,dist:rt.distance,via:rt.legs[0].summary||''};
+   return{co,T,D,pts,steps,dur:T[T.length-1],dist:rt.distance,via:rt.legs[0].summary||''};
   });
   const allPts=routes.flatMap(x=>x.pts);
   const q=new URLSearchParams({latitude:allPts.map(p=>p.lat.toFixed(3)).join(','),longitude:allPts.map(p=>p.lon.toFixed(3)).join(','),
