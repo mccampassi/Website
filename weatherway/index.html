@@ -148,6 +148,11 @@ body.playing #sheet{display:none}
 body.playing #fabs{bottom:calc(150px + env(safe-area-inset-bottom))}
 .simradar{image-rendering:auto;filter:blur(2px)}
 .btn.wide{grid-column:1/-1}
+.when{flex-wrap:wrap}
+.when label{font-size:14px}
+#whenTxt{flex:1 1 150px;height:40px;border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:0 10px;font-size:16px;color:var(--ink)}
+#whenTxt:focus{outline:2px solid var(--blue);outline-offset:0}
+.when input[type=datetime-local]{flex:0 1 auto}
 .wl{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .wl label{font-weight:400;font-size:13px;display:flex;gap:6px;align-items:center}
 .wl select{height:36px;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:var(--ink);font:600 15px/1 inherit;padding:0 8px}
@@ -450,6 +455,40 @@ const dayClock=t=>{const d=new Date(t*1000),n=new Date();const same=d.toDateStri
 const dur=s=>{const m=Math.round(s/60);return m<60?`${m} min`:`${Math.floor(m/60)} hr ${m%60?m%60+' min':''}`.trim()};
 const toLocalInput=t=>{const d=new Date(t*1000);const p=x=>String(x).padStart(2,'0');return`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`};
 
+/* read typed times: "tomorrow 8am", "12/24 3:30 pm", "fri noon", "in 2 hours", "now", "8:15" */
+function parseWhen(str){
+ let s=String(str||'').toLowerCase().trim().replace(/\s+/g,' ').replace(/\bat\b/g,' ').replace(/,/g,' ');
+ if(!s)return null;
+ const now=new Date();
+ if(/^(now|right now|asap)$/.test(s))return Math.round(now.getTime()/1000);
+ let m=s.match(/^in (\d+(?:\.\d+)?) ?(m|min|mins|minutes?|h|hr|hrs|hours?)$/);
+ if(m)return Math.round(now.getTime()/1000+parseFloat(m[1])*(m[2][0]==='h'?3600:60));
+ let d=new Date(now),dateSet=false,tm=null;
+ const days=['sun','mon','tue','wed','thu','fri','sat'];
+ if(/\btomorrow\b|\btmrw\b|\btmr\b/.test(s)){d.setDate(d.getDate()+1);dateSet=true}
+ else if(/\btoday\b|\btonight\b/.test(s))dateSet=true;
+ const wd=s.match(/\b(sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)[a-z]*\b/);
+ if(wd){const want=days.indexOf(wd[1].slice(0,3));let add=(want-d.getDay()+7)%7;if(/\bnext\b/.test(s)&&add===0)add=7;d.setDate(d.getDate()+add);dateSet=true}
+ const md=s.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/)||s.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/);
+ if(md){let y,mo,da;if(md[0].includes('-')){y=+md[1];mo=+md[2];da=+md[3]}else{mo=+md[1];da=+md[2];y=md[3]?(+md[3]<100?2000+ +md[3]:+md[3]):d.getFullYear()}
+  d=new Date(y,mo-1,da,d.getHours(),d.getMinutes());if(!md[3]&&!md[0].includes('-')&&d<new Date(now.getFullYear(),now.getMonth(),now.getDate()))d.setFullYear(d.getFullYear()+1);dateSet=true;s=s.replace(md[0],' ')}
+ const mon=s.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]* (\d{1,2})(?:st|nd|rd|th)?\b/);
+ if(mon){const mi=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'].indexOf(mon[1].slice(0,3));d=new Date(d.getFullYear(),mi,+mon[2]);if(d<new Date(now.getFullYear(),now.getMonth(),now.getDate()))d.setFullYear(d.getFullYear()+1);dateSet=true;s=s.replace(mon[0],' ')}
+ if(/\bnoon\b/.test(s))tm=[12,0];else if(/\bmidnight\b/.test(s))tm=[0,0];
+ else{const t=s.match(/\b(\d{1,2})(?::(\d{2}))? ?(a|p|am|pm|a\.m\.|p\.m\.)?(?=\s|$)/g);
+  const pick=t&&(t.find(x=>/[ap]|:/.test(x))||t[t.length-1]);
+  if(pick){const q=pick.match(/(\d{1,2})(?::(\d{2}))? ?([ap])?/);let h=+q[1],mi=+(q[2]||0);
+   if(h>23||mi>59)return null;
+   if(q[3]==='p'&&h<12)h+=12;if(q[3]==='a'&&h===12)h=0;
+   if(!q[3]&&h<12&&h>=1&&!q[2]&&!/\bmorning\b/.test(s)){ // "8" alone: the next 8 o'clock that hasn't passed
+    if(/\btonight\b|\bevening\b|\bafternoon\b/.test(s)||(!dateSet&&now.getHours()>=h+0.5))h+=12}
+   tm=[h,mi]}}
+ if(!tm&&!dateSet)return null;
+ if(!tm)tm=dateSet&&(d.getDate()!==now.getDate()||d.getMonth()!==now.getMonth())?[8,0]:[now.getHours(),now.getMinutes()];
+ d.setHours(tm[0],tm[1],0,0);
+ if(!dateSet&&d<now-60000)d.setDate(d.getDate()+1);
+ return Math.round(d.getTime()/1000);
+}
 /* group consecutive samples with the same condition */
 function groups(out){
  const g=[];for(let k=0;k<out.length;k++){const o=out[k],last=g[g.length-1];
@@ -519,7 +558,8 @@ function render(){
   <h3 class="wl">When to leave <label>Compare the next <select id="hrs">${[3,6,8,12,24,48].map(n=>`<option value="${n}"${n===S.hrs?' selected':''}>${n} hours</option>`).join('')}</select></label></h3>
   <div class="deps">${chips}</div>
   ${S.best!==S.opt&&bestO.risk<o.risk-0.05?`<p class="note" style="margin-top:4px">${S.best===0?'Leaving at the start time':'Leaving at '+esc(clock(bestO.dep))} avoids the worst of it.</p>`:''}
-  <label class="when">Starting from <input type="datetime-local" id="when" value="${toLocalInput(S.base)}"></label>
+  <form class="when" id="whenForm"><label for="whenTxt">Leave at</label><input id="whenTxt" enterkeyhint="go" autocomplete="off" placeholder="e.g. tomorrow 8am" value="${esc(dayClock(S.base))}"><input type="datetime-local" id="when" aria-label="Pick date and time" value="${toLocalInput(S.base)}"></form>
+  <p class="note" id="whenMsg" style="margin-top:4px">Type a time like “tomorrow 8am”, “12/24 3:30 pm” or “in 2 hours”, or use the picker.</p>
   <h3>Along the way</h3>
   <ul class="tl">${rows}</ul>
   <div class="act"><button class="btn" id="startBtn"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M21 3 3 10.5l7.5 2.9L13.4 21z"/></svg>Start</button><button class="btn alt" id="previewBtn">Step list</button><button class="btn alt wide" id="playBtn">${PLAYTXT}</button></div>
@@ -534,6 +574,12 @@ function render(){
  $('#playBtn').onclick=openPlayer;
  $('#previewBtn').onclick=()=>{const l=$('#stepList');l.hidden=!l.hidden;$('#previewBtn').textContent=l.hidden?'Step list':'Hide steps'};
  $('#when').onchange=e=>{const v=e.target.value;if(!v)return;S.base=new Date(v).getTime()/1000;S.opt=0;plan()};
+ $('#whenForm').onsubmit=e=>{e.preventDefault();const v=$('#whenTxt').value,t=parseWhen(v);
+  if(t==null){$('#whenMsg').textContent=`Couldn\u2019t read \u201c${v}\u201d. Try \u201ctomorrow 8am\u201d or \u201c12/24 3:30 pm\u201d.`;$('#whenMsg').style.color='var(--s3)';return}
+  const max=(S.routes[0]?.wx?.[0]?.hourly?.time?.slice(-1)[0])||Date.now()/1000+86400*4;
+  if(t>max){$('#whenMsg').textContent='That\u2019s past the 4-day forecast. Pick something sooner.';$('#whenMsg').style.color='var(--s3)';return}
+  S.base=t;S.opt=0;plan()};
+ $('#whenTxt').addEventListener('blur',()=>{const el=$('#whenTxt');if(el&&el.value.trim()&&el.value!==el.defaultValue)$('#whenForm').requestSubmit?.()});
  nameNear();
 }
 /* put a town name on the headline spot */
