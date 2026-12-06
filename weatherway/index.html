@@ -134,6 +134,18 @@ h3{font-size:13px;color:var(--mute);font-weight:600;margin:18px 0 8px}
 #nMute{width:48px;height:48px;border:0;border-radius:50%;background:var(--soft);display:grid;place-items:center;cursor:pointer}
 body.nav #top,body.nav #sheet{display:none}
 body.playing #sheet{display:none}
+body.picking #top,body.picking #sheet,body.picking #player{display:none}
+#pickUI[hidden]{display:none}
+.cross{position:fixed;z-index:640;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;filter:drop-shadow(0 1px 2px rgba(255,255,255,.9))}
+.pickbar{position:fixed;z-index:660;left:0;right:0;bottom:0;max-width:620px;margin:0 auto;background:var(--card);border-radius:22px 22px 0 0;box-shadow:0 -6px 28px rgba(0,0,0,.2);padding:16px 16px calc(14px + env(safe-area-inset-bottom));display:grid;gap:8px}
+.pickbar b{font-size:20px}.pickbar small{color:var(--mute);font-size:14px;min-height:1.4em}
+#pickName{height:44px;border:1px solid var(--line);border-radius:12px;background:var(--soft);padding:0 12px;font-size:16px;color:var(--ink)}
+.pkb{display:grid;grid-template-columns:1fr 2fr;gap:10px}
+body.picking #fabs{bottom:calc(210px + env(safe-area-inset-bottom))}
+#sugg button.pm{border-top:1px solid var(--line);border-radius:0 0 10px 10px;color:var(--blue);font-weight:600}
+#sugg button.pm svg{color:var(--blue)}
+.cmp{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px;color:var(--mute);flex-wrap:wrap}
+.cmp select{height:36px;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:var(--ink);font:600 15px/1 inherit;padding:0 8px}
 #player{position:fixed;z-index:620;left:0;right:0;bottom:0;max-width:620px;margin:0 auto;background:var(--card);border-radius:22px 22px 0 0;box-shadow:0 -6px 28px rgba(0,0,0,.2);padding:14px 16px calc(12px + env(safe-area-inset-bottom))}
 #player[hidden]{display:none}
 .plrow{display:grid;grid-template-columns:48px minmax(0,1fr) 44px;gap:12px;align-items:center}
@@ -196,6 +208,12 @@ body.playing #fabs{bottom:calc(150px + env(safe-area-inset-bottom))}
  <div id="sheetIn"></div>
 </section>
 <div id="toast" role="status"></div>
+<div id="pickUI" hidden>
+ <div class="cross" aria-hidden="true"><svg width="56" height="56" viewBox="0 0 56 56"><circle cx="28" cy="28" r="9" fill="none" stroke="#d62d3a" stroke-width="3"/><circle cx="28" cy="28" r="2.5" fill="#d62d3a"/><path d="M28 2v14M28 40v14M2 28h14M40 28h14" stroke="#d62d3a" stroke-width="3" stroke-linecap="round"/></svg></div>
+ <div class="pickbar"><b id="pickTitle">Choose destination</b><small id="pickAddr">Drag the map so the crosshair is on the spot</small>
+  <input id="pickName" placeholder="Name it (optional), e.g. Home" autocomplete="off">
+  <div class="pkb"><button type="button" id="pickCancel" class="btn alt">Cancel</button><button type="button" id="pickOk" class="btn">Set location</button></div></div>
+</div>
 <div id="navTop" hidden><div class="turn"><span id="nArrow"></span><div><b id="nDist"></b><span id="nText"></span></div></div><div id="nThen"></div><div id="navWx"></div></div>
 <div id="player" hidden><div class="plrow"><button id="plPlay" class="ib" aria-label="Play"></button><div class="plinfo"><b id="plTime"></b><small id="plWhat"></small></div><button id="plClose" class="ib" aria-label="Close preview"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><input type="range" id="plSlider" min="0" max="100" value="0" aria-label="Trip time"><div class="legend" id="plLegend"></div></div>
 <div id="navBot" hidden><div><b id="nEta"></b><small id="nLeft"></small></div><button id="nMute" aria-label="Mute voice"></button><button id="nEnd">End</button></div>
@@ -285,15 +303,17 @@ $('#locBtn').onclick=()=>locate(ll=>{S.from={...ll,name:'Your location'};$('#fro
 /* ---------- search suggestions (Photon / OpenStreetMap) ---------- */
 let active=null,qT=null,qId=0;
 const fmt=p=>{const a=[p.city||p.town||p.village||p.county,p.state].filter(Boolean);const n=p.name||[p.housenumber,p.street].filter(Boolean).join(' ')||a[0]||'Place';return{n,sub:[p.housenumber&&p.name?null:p.street,...a].filter(x=>x&&x!==n).join(', ')}};
-function showSugg(list){
+function showSugg(list,addMap){
  const box=$('#sugg');
+ if(addMap)list=[...list,{name:'Choose on map',sub:'Line up a crosshair on the exact spot',pickMap:true}];
  if(!list.length){box.classList.remove('on');box.innerHTML='';return}
- box.innerHTML=list.map((s,i)=>`<button type="button" role="option" data-i="${i}"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><span>${esc(s.name)}<small>${esc(s.sub||'')}</small></span></button>`).join('');
+ box.innerHTML=list.map((s,i)=>`<button type="button" role="option" data-i="${i}"${s.pickMap?' class="pm"':''}><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><span>${esc(s.name)}<small>${esc(s.sub||'')}</small></span></button>`).join('');
  box.classList.add('on');
  box.querySelectorAll('button').forEach(b=>b.onclick=()=>pick(list[+b.dataset.i]));
 }
 function pick(p){
  if(p.none)return;
+ if(p.pickMap){startPick(active);return}
  if(p.gps){showSugg([]);$('#from').blur();locate(ll=>{S.from={...ll,name:'Your location'};$('#from').value='Your location';go()});return}
  const inp=active==='from'?$('#from'):$('#to');
  S[active]=p;inp.value=p.name;showSugg([]);inp.blur();
@@ -366,12 +386,12 @@ async function search(q){
   if(near)list.unshift(near);
  }
  if(res.every(r=>r==null)&&!list.length){toast('Search is offline — check your connection');return}
- if(!list.length)showSugg([{name:'No matches',sub:A&&!A.st?'Try adding the city and state, or tap the map to drop a pin':'Tap the map to drop a pin instead',none:true}]);
- else showSugg(list.slice(0,8));
+ if(!list.length)showSugg([{name:'No matches',sub:A&&!A.st?'Try adding the city and state, or choose on the map':'Choose the spot on the map instead',none:true}],true);
+ else showSugg(list.slice(0,8),true);
 }
 for(const k of ['from','to']){
  const inp=$('#'+k);
- inp.addEventListener('focus',()=>{active=k;inp.select();if(!inp.value.trim()||inp.value==='Your location'){const rec=store.get('ww-recent',[]);const list=k==='from'?[{name:'Your location',sub:'Use GPS',gps:true},...rec]:rec;showSugg(list)}});
+ inp.addEventListener('focus',()=>{active=k;inp.select();if(!inp.value.trim()||inp.value==='Your location'){const rec=store.get('ww-recent',[]);const list=k==='from'?[{name:'Your location',sub:'Use GPS',gps:true},...rec]:rec;showSugg(list,true)}});
  inp.addEventListener('input',()=>{active=k;S[k]=null;clearTimeout(qT);const q=inp.value.trim();if(q.length<3){showSugg([]);return}qT=setTimeout(()=>search(q),/\d/.test(q)?650:300)});
 }
 $('#top').addEventListener('submit',e=>{e.preventDefault();const b=$('#sugg button');if(b)b.click()});
@@ -550,6 +570,7 @@ function render(){
  const outRange=o.out.some(p=>p.w.out);
  setSheet(`
  <div class="head">
+  <label class="cmp" style="margin:0 0 10px">Compare the next <select id="hrs">${[3,6,8,12,24,48].map(n=>`<option value="${n}"${n===S.hrs?' selected':''}>${n} hours</option>`).join('')}</select> of departure times</label>
   <div class="big"><strong>${dur(o.adj)}</strong><span>${(R.dist/1609.34).toFixed(0)} mi · arrive ${esc(dayClock(o.arr))}</span></div>
   <p class="hl">${head}</p>
   ${S.mode==='car'&&extra>90?`<p class="note" style="margin-top:4px">Weather adds about ${Math.round(extra/60)} min to the normal ${dur(R.dur)}.</p>`:''}
@@ -560,7 +581,7 @@ function render(){
   <div class="legend" style="margin-top:8px">${LEGEND}</div>
   ${routeCards}
   ${S.routes.length<2?'':`<h3>Safest route for each departure time</h3><div class="mx" style="grid-template-columns:64px repeat(${S.routes.length},minmax(0,1fr))"><span></span>${S.routes.map((x,i)=>`<span class="mxh">${esc(x.via?x.via.split(/[,;]/)[0]:'Route '+(i+1))}</span>`).join('')}${S.mat[0].map((_,h)=>`<span class="mxt">${h===0&&Math.abs(S.base-roundNow())<400?'Now':esc(clock(S.mat[0][h].dep))}</span>${S.mat.map((row,r)=>{const x=row[h];return`<button class="mxc${r===S.r&&h===S.opt?' sel':''}${S.safe[h]===r?' safe':''}" data-r="${r}" data-h="${h}" aria-label="Route ${r+1} leaving ${esc(clock(x.dep))}"><b>${dur(x.adj)}</b>${S.safe[h]===r?'<em>Safest</em>':''}<span class="bar">${x.out.slice(0,-1).map((p,k)=>`<i style="flex:${(x.out[k+1].t-p.t)||1};background:${condColor(p.w)}"></i>`).join('')}</span></button>`}).join('')}`).join('')}</div>`}
-  <h3 class="wl">When to leave <label>Compare the next <select id="hrs">${[3,6,8,12,24,48].map(n=>`<option value="${n}"${n===S.hrs?' selected':''}>${n} hours</option>`).join('')}</select></label></h3>
+  <h3>When to leave</h3>
   <div class="deps">${chips}</div>
   ${S.best!==S.opt&&bestO.risk<o.risk-0.05?`<p class="note" style="margin-top:4px">${S.best===0?'Leaving at the start time':'Leaving at '+esc(clock(bestO.dep))} avoids the worst of it.</p>`:''}
   <form class="when" id="whenForm"><label for="whenTxt">Leave at</label><input id="whenTxt" enterkeyhint="go" autocomplete="off" placeholder="e.g. tomorrow 8am" value="${esc(dayClock(S.base))}"><input type="datetime-local" id="when" aria-label="Pick date and time" value="${toLocalInput(S.base)}"></form>
@@ -873,9 +894,36 @@ $('#radarBtn').onclick=async()=>{
  }catch(e){toast('Radar isn’t available right now')}
 };
 
+/* ---------- choose a spot on the map ---------- */
+const PK={k:null,t:null,addr:'',id:0};
+function startPick(k){
+ PK.k=k;PK.addr='';showSugg([]);document.activeElement?.blur();
+ document.body.classList.add('picking');$('#pickUI').hidden=false;$('#pickName').value='';
+ $('#pickTitle').textContent=k==='from'?'Choose starting point':'Choose destination';
+ const p=S[k];if(p&&p.lat)map.setView([p.lat,p.lon],17);else if(map.getZoom()<15)map.setZoom(15);
+ pickLookup();
+}
+function endPick(){document.body.classList.remove('picking');$('#pickUI').hidden=true;PK.k=null}
+function pickLookup(){
+ clearTimeout(PK.t);$('#pickAddr').textContent='Drag the map so the crosshair is on the spot';
+ PK.t=setTimeout(async()=>{const c=map.getCenter(),id=++PK.id;
+  try{const j=await fetch(`https://photon.komoot.io/reverse?lat=${c.lat}&lon=${c.lng}&lang=en`).then(r=>r.json());if(id!==PK.id||!PK.k)return;
+   const pr=j.features?.[0]?.properties;if(pr){const t=fmt(pr);PK.addr=t.sub?`${t.n}, ${t.sub.split(', ')[0]}`:t.n;$('#pickAddr').textContent='Near '+PK.addr}}catch(e){}},450);
+}
+map.on('move',()=>{if(PK.k)pickLookup()});
+$('#pickCancel').onclick=endPick;
+$('#pickOk').onclick=()=>{
+ const k=PK.k,c=map.getCenter(),ll={lat:c.lat,lon:c.lng};
+ const name=$('#pickName').value.trim()||(PK.addr?'Pin near '+PK.addr:`Pin at ${ll.lat.toFixed(5)}, ${ll.lon.toFixed(5)}`);
+ endPick();S[k]={...ll,name};$('#'+k).value=name;
+ const rec=store.get('ww-recent',[]).filter(r=>r.name!==name);rec.unshift({...ll,name,sub:'Chosen on map'});store.set('ww-recent',rec.slice(0,6));
+ if(k==='from'&&!S.to){$('#to').focus();return}
+ go();
+};
+$('#pickName').addEventListener('keydown',e=>{if(e.key==='Enter')$('#pickOk').click()});
 /* ---------- drop a pin ---------- */
 map.on('click',async e=>{
- if(S.nav||PL.on)return;
+ if(S.nav||PL.on||PK.k)return;
  const ll={lat:e.latlng.lat,lon:e.latlng.lng};let name=`Pin at ${ll.lat.toFixed(4)}, ${ll.lon.toFixed(4)}`;
  L.popup({autoPan:true}).setLatLng(e.latlng).setContent('<div class="dp"><b id="dpName">Dropped pin</b><input id="dpLabel" placeholder="Name it (e.g. Home)" style="width:100%;height:38px;border:1px solid #d5dbe2;border-radius:10px;padding:0 10px;font-size:16px;margin-bottom:8px"><div class="dpb"><button id="dpTo">Directions here</button><button id="dpFrom">Start from here</button></div></div>').openOn(map);
  const set=k=>{map.closePopup();S[k]={...ll,name};$('#'+k).value=name;{const rec=store.get('ww-recent',[]).filter(r=>r.name!==name);rec.unshift({...ll,name,sub:'Dropped pin'});store.set('ww-recent',rec.slice(0,6))}if(k==='from'&&!S.to){$('#to').focus();return}go()};
