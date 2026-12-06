@@ -292,42 +292,73 @@ function pick(p){
  const rec=store.get('ww-recent',[]).filter(r=>r.name!==p.name);rec.unshift(p);store.set('ww-recent',rec.slice(0,6));
  if(active==='from'&&!S.to)$('#to').focus();else go();
 }
-/* US Census address lookup (covers rural house numbers); loaded as JSONP */
+/* ---------- street-address search ---------- */
+const STATES={AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'California',CO:'Colorado',CT:'Connecticut',DE:'Delaware',DC:'District of Columbia',FL:'Florida',GA:'Georgia',HI:'Hawaii',ID:'Idaho',IL:'Illinois',IN:'Indiana',IA:'Iowa',KS:'Kansas',KY:'Kentucky',LA:'Louisiana',ME:'Maine',MD:'Maryland',MA:'Massachusetts',MI:'Michigan',MN:'Minnesota',MS:'Mississippi',MO:'Missouri',MT:'Montana',NE:'Nebraska',NV:'Nevada',NH:'New Hampshire',NJ:'New Jersey',NM:'New Mexico',NY:'New York',NC:'North Carolina',ND:'North Dakota',OH:'Ohio',OK:'Oklahoma',OR:'Oregon',PA:'Pennsylvania',RI:'Rhode Island',SC:'South Carolina',SD:'South Dakota',TN:'Tennessee',TX:'Texas',UT:'Utah',VT:'Vermont',VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming'};
+const ABBR=Object.fromEntries(Object.entries(STATES).map(([k,v])=>[v.toLowerCase(),k]));
+const SUF=new Set('street st road rd drive dr avenue ave av lane ln court ct circle cir boulevard blvd highway hwy parkway pkwy place pl way trail trl terrace ter loop path pike row run square sq crossing xing cove cv point pt bend ridge hill hills route rte'.split(' '));
+/* "224 River Road Drive Hamilton AL" -> number, street, city, state (commas optional) */
+function parseAddr(q){
+ const m=q.trim().replace(/\s+/g,' ').match(/^(\d+[A-Za-z]?)\s+(.+)$/);if(!m)return null;
+ const t=m[2].replace(/,/g,' , ').split(' ').filter(Boolean);
+ const trim=()=>{while(t.length&&t[t.length-1]===',')t.pop()};
+ let zip='',st='';trim();
+ if(/^\d{5}(-\d{4})?$/.test(t[t.length-1]||''))zip=t.pop();trim();
+ const l1=(t[t.length-1]||'').toLowerCase(),l2=t.slice(-2).join(' ').toLowerCase(),l3=t.slice(-3).join(' ').toLowerCase();
+ if(ABBR[l3]){st=ABBR[l3];t.splice(-3)}else if(ABBR[l2]){st=ABBR[l2];t.splice(-2)}
+ else if(l1.length===2&&STATES[l1.toUpperCase()]){st=l1.toUpperCase();t.pop()}else if(ABBR[l1]){st=ABBR[l1];t.pop()}
+ trim();
+ let street,city='';const ci=t.indexOf(',');
+ if(ci>=0){street=t.slice(0,ci).join(' ');city=t.slice(ci+1).filter(x=>x!==',').join(' ')}
+ else{let si=-1;t.forEach((x,i)=>{if(SUF.has(x.toLowerCase().replace(/\.$/,''))&&i<t.length-1)si=i});
+  if(si>=0&&st){street=t.slice(0,si+1).join(' ');city=t.slice(si+1).join(' ')}else street=t.join(' ')}
+ return{num:m[1],street,city,st,zip};
+}
+const inState=(x,st)=>!st||new RegExp(`(^|[ ,])(${st}|${STATES[st]})([ ,]|$)`,'i').test(x.name+', '+x.sub);
+/* US Census Bureau geocoder (good with rural house numbers); JSONP */
 let cbN=0;
-function census(q){
+function census(params){
  return new Promise(res=>{
   const name='__ww_cb'+(++cbN),sc=document.createElement('script');let done=false;
   const fin=v=>{if(done)return;done=true;try{delete window[name]}catch(e){window[name]=undefined}sc.remove();res(v)};
-  window[name]=d=>{try{fin((d.result.addressMatches||[]).map(m=>{const parts=m.matchedAddress.split(', ');const tc=x=>x.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());return{name:tc(parts[0]),sub:[parts[1]&&tc(parts[1]),parts[2],parts[3]].filter(Boolean).join(', '),lat:m.coordinates.y,lon:m.coordinates.x}}))}catch(e){fin(null)}};
+  window[name]=d=>{try{const tc=x=>x.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());fin((d.result.addressMatches||[]).map(m=>{const p=m.matchedAddress.split(', ');return{name:tc(p[0]),sub:[p[1]&&tc(p[1]),p[2],p[3]].filter(Boolean).join(', '),lat:m.coordinates.y,lon:m.coordinates.x}}))}catch(e){fin(null)}};
   sc.onerror=()=>fin(null);setTimeout(()=>fin(null),4500);
-  sc.src=`https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?address=${encodeURIComponent(q)}&benchmark=Public_AR_Current&format=jsonp&callback=${name}`;
+  sc.src=`https://geocoding.geo.census.gov/geocoder/locations/${params}&benchmark=Public_AR_Current&format=jsonp&callback=${name}`;
   document.head.appendChild(sc);
  });
 }
-const nomMap=j=>j.map(x=>{const a=x.address||{};const street=[a.house_number,a.road].filter(Boolean).join(' ');const town=a.city||a.town||a.village||a.hamlet||a.county;return{name:street||x.name||x.display_name.split(',')[0],sub:[town,a.state,a.postcode].filter(Boolean).join(', '),lat:+x.lat,lon:+x.lon}});
+const nomMap=j=>j.map(x=>{const a=x.address||{};const street=[a.house_number,a.road].filter(Boolean).join(' ');const town=a.city||a.town||a.village||a.hamlet||a.county;return{name:street||x.name||x.display_name.split(',')[0],sub:[town,a.state,a.postcode].filter(Boolean).join(', '),lat:+x.lat,lon:+x.lon,road:a.road||''}});
 const nomi=params=>fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&countrycodes=us&'+params).then(r=>r.json()).then(nomMap).catch(()=>null);
+const enc=encodeURIComponent;
 async function search(q){
- const id=++qId;const c=map.getCenter(),isAddr=/^\s*\d+\s+\S/.test(q);
- const photon=fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6&lang=en&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}`).then(r=>r.json()).then(j=>j.features.map(f=>{const t=fmt(f.properties);return{name:t.n,sub:t.sub,lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0]}})).catch(()=>null);
- let jobs=[photon];
- if(isAddr)showSugg([{name:'Searching addresses\u2026',sub:'Checking street-level records',none:true}]);
- if(isAddr)jobs.unshift(census(q),nomi('q='+encodeURIComponent(q)));
+ const id=++qId;const c=map.getCenter(),A=parseAddr(q);
+ const photon=fetch(`https://photon.komoot.io/api/?q=${enc(q)}&limit=6&lang=en&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}`).then(r=>r.json()).then(j=>j.features.map(f=>{const t=fmt(f.properties);return{name:t.n,sub:t.sub,lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0]}})).catch(()=>null);
+ const jobs=[photon];
+ if(A){
+  showSugg([{name:'Searching addresses…',sub:'Checking street-level records',none:true}]);
+  const full=`${A.num} ${A.street}`;
+  jobs.unshift(
+   A.city||A.st||A.zip?census(`address?street=${enc(full)}&city=${enc(A.city)}&state=${enc(A.st)}&zip=${enc(A.zip)}`):census(`onelineaddress?address=${enc(q)}`),
+   A.city||A.st?nomi(`street=${enc(full)}${A.city?'&city='+enc(A.city):''}${A.st?'&state='+enc(STATES[A.st]):''}${A.zip?'&postalcode='+A.zip:''}`):nomi('q='+enc(q)));
+ }
  const res=await Promise.all(jobs);if(id!==qId)return;
- let list=[];const seen=new Set();
- const add=arr=>{for(const x of arr||[]){const k=(x.name+'|'+x.sub).toLowerCase();if(seen.has(k))continue;seen.add(k);list.push(x)}};
+ const list=[],seen=new Set();
+ const add=arr=>{for(const x of arr||[]){if(A&&!inState(x,A.st))continue;const k=x.lat.toFixed(3)+','+x.lon.toFixed(3)+'|'+x.name.toLowerCase();if(seen.has(k))continue;seen.add(k);list.push(x)}};
  res.forEach(add);
- // house number not found anywhere: find the street itself and mark it approximate
- if(isAddr&&!list.some(x=>/^\d/.test(x.name))){
-  const m=q.match(/^\s*(\d+)\s+([^,]+)(?:,\s*(.*))?$/);
-  if(m){const rest=(m[3]||'').trim();
-   const st=await nomi(`street=${encodeURIComponent(m[2])}&q=`.replace('&q=','')+(rest?`&city=${encodeURIComponent(rest.split(',')[0])}`:'')+(rest.split(',')[1]?`&state=${encodeURIComponent(rest.split(',')[1].trim())}`:''));
-   const st2=st&&st.length?st:await nomi('q='+encodeURIComponent(m[2]+(rest?', '+rest:'')));
-   if(id!==qId)return;
-   if(st2&&st2.length)list.unshift(...st2.slice(0,2).map(x=>({...x,name:`${m[1]} ${m[2].trim()}`,sub:`Approximate: on ${x.name}${x.sub?', '+x.sub:''}`})));
+ // no exact house number anywhere: land on the street, or failing that the town, and say so
+ if(A&&!list.some(x=>x.name.startsWith(A.num+' '))){
+  let near=null;
+  if(A.city||A.st){
+   const r1=await nomi(`street=${enc(A.street)}${A.city?'&city='+enc(A.city):''}${A.st?'&state='+enc(STATES[A.st]):''}`);
+   near=(r1||[]).filter(x=>inState(x,A.st))[0];
+   if(near)near={...near,name:`${A.num} ${A.street}`,sub:`Approximate: on ${near.road||A.street}${near.sub?', '+near.sub:''}. House number not on file`};
+   if(!near&&A.city){const r2=await nomi(`city=${enc(A.city)}${A.st?'&state='+enc(STATES[A.st]):''}`);const tn=(r2||[]).filter(x=>inState(x,A.st))[0];
+    if(tn)near={...tn,name:`${A.city}${A.st?', '+A.st:''}`,sub:`Street not found. Goes to the town center; tap the map to pinpoint`}}
   }
+  if(id!==qId)return;
+  if(near)list.unshift(near);
  }
  if(res.every(r=>r==null)&&!list.length){toast('Search is offline — check your connection');return}
- if(!list.length)showSugg([{name:'No matches',sub:'Try adding the city, or tap the map to drop a pin',none:true}]);
+ if(!list.length)showSugg([{name:'No matches',sub:A&&!A.st?'Try adding the city and state, or tap the map to drop a pin':'Tap the map to drop a pin instead',none:true}]);
  else showSugg(list.slice(0,8));
 }
 for(const k of ['from','to']){
