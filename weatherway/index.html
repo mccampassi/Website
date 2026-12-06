@@ -194,6 +194,15 @@ body.playing #fabs{bottom:calc(150px + env(safe-area-inset-bottom))}
 .wl{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .wl label{font-weight:400;font-size:13px;display:flex;gap:6px;align-items:center}
 .wl select{height:36px;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:var(--ink);font:600 15px/1 inherit;padding:0 8px}
+.sl{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.slr{width:100%;display:grid;grid-template-columns:62px 22px minmax(0,1fr) 72px;gap:10px;align-items:center;text-align:left;border:1.5px solid var(--line);background:var(--card);border-radius:12px;padding:8px 10px;cursor:pointer;min-height:48px}
+.slr.sel{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+.slr time{font-weight:700;font-size:14px;white-space:nowrap}
+.slr .sv b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slr .sv small{display:block;color:var(--mute);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slr .bar{display:flex;height:6px;border-radius:3px;overflow:hidden}
+.lt{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:6px;background:var(--ink);color:var(--card);font-size:12px;font-weight:800;margin-right:6px;vertical-align:2px}
+.slr .lt{margin:0}
 .mx{display:grid;gap:6px;align-items:center}
 .mxh{font-size:12px;font-weight:700;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mxt{font-size:14px;font-weight:600;white-space:nowrap}
@@ -577,6 +586,7 @@ function simulate(dep){
  return{dep,arr:t,adj:t-dep,risk:risk/(S.route.dur||1),out,worst:Math.max(...out.map(o=>o.w.sev))};
 }
 S.hrs=+store.get('ww-hrs',8)||8;
+const shortVia=i=>{const v=S.routes[i].via;return v?'via '+v.split(/[,;]/)[0]:'Route '+'ABCD'[i]};
 const better=(a,b)=>a.risk<b.risk-0.02||(Math.abs(a.risk-b.risk)<=0.02&&a.adj<b.adj-60);
 function plan(){
  // every route at every departure time
@@ -680,7 +690,7 @@ function render(){
  const routeCards=S.routes.length<2?'':`<h3>Routes · tap one to switch</h3><div class="routes">${S.cards.map((c,i)=>{
   const wb=c.out.filter(p=>p.w.sev>0).reduce((m,p)=>!m||p.w.sev>m.w.sev?p:m,null);
   const bar=c.out.slice(0,-1).map((p,k)=>`<i style="flex:${(c.out[k+1].t-p.t)||1};background:${condColor(p.w)}"></i>`).join('');
-  return`<button class="rt${i===S.r?' sel':''}" data-r="${i}"><span><b>${dur(c.adj)}</b><br><small>${S.routes[i].via?'via '+esc(S.routes[i].via):'Route '+(i+1)}</small></span><span class="r"><small>${(S.routes[i].dist/1609.34).toFixed(0)} mi</small><br><small class="sev${wb?wb.w.sev:0}">${wb?esc(wb.w.label):'No bad weather'}</small>${c.adj===fastest&&S.routes.length>1?'<br><small style="color:#188038;font-weight:700">Fastest</small>':''}</span><span class="bar">${bar}</span></button>`}).join('')}</div>`;
+  return`<button class="rt${i===S.r?' sel':''}" data-r="${i}"><span><b><span class="lt">${'ABCD'[i]}</span>${dur(c.adj)}</b><br><small>${S.routes[i].via?'via '+esc(S.routes[i].via):'Route '+(i+1)}</small></span><span class="r"><small>${(S.routes[i].dist/1609.34).toFixed(0)} mi</small><br><small class="sev${wb?wb.w.sev:0}">${wb?esc(wb.w.label):'No bad weather'}</small>${c.adj===fastest&&S.routes.length>1?'<br><small style="color:#188038;font-weight:700">Fastest</small>':''}</span><span class="bar">${bar}</span></button>`}).join('')}</div>`;
  const outRange=o.out.some(p=>p.w.out);
  setSheet(`
  <div class="head">
@@ -694,7 +704,8 @@ function render(){
   <div class="ends"><span>${esc(clock(o.dep))} · ${esc(S.from.name)}</span><span>${esc(clock(o.arr))}</span></div>
   <div class="legend" style="margin-top:8px">${LEGEND}</div>
   ${routeCards}
-  ${S.routes.length<2?'':`<h3>Safest route for each departure time</h3><div class="mx" style="grid-template-columns:64px repeat(${S.routes.length},minmax(0,1fr))"><span></span>${S.routes.map((x,i)=>`<span class="mxh">${esc(x.via?x.via.split(/[,;]/)[0]:'Route '+(i+1))}</span>`).join('')}${S.mat[0].map((_,h)=>`<span class="mxt">${h===0&&Math.abs(S.base-roundNow())<400?'Now':esc(clock(S.mat[0][h].dep))}</span>${S.mat.map((row,r)=>{const x=row[h];return`<button class="mxc${r===S.r&&h===S.opt?' sel':''}${S.safe[h]===r?' safe':''}" data-r="${r}" data-h="${h}" aria-label="Route ${r+1} leaving ${esc(clock(x.dep))}"><b>${dur(x.adj)}</b>${S.safe[h]===r?'<em>Safest</em>':''}<span class="bar">${x.out.slice(0,-1).map((p,k)=>`<i style="flex:${(x.out[k+1].t-p.t)||1};background:${condColor(p.w)}"></i>`).join('')}</span></button>`}).join('')}`).join('')}</div>`}
+  ${S.routes.length<2?'':`<h3>Safest route for each departure time</h3><ul class="sl">${S.mat[0].map((_,h)=>{const r=S.safe[h],x=S.mat[r][h],fast=Math.min(...S.mat.map(row=>row[h].adj)),slow=x.adj-fast;
+   return`<li><button class="slr${r===S.r&&h===S.opt?' sel':''}" data-r="${r}" data-h="${h}"><time>${h===0&&Math.abs(S.base-roundNow())<400?'Now':esc(clock(x.dep))}</time><span class="lt">${'ABCD'[r]}</span><span class="sv"><b>${esc(shortVia(r))}</b><small>${dur(x.adj)}${slow>90?` \u00b7 +${Math.round(slow/60)} min, drier`:''}</small></span><span class="bar">${x.out.slice(0,-1).map((p,k)=>`<i style="flex:${(x.out[k+1].t-p.t)||1};background:${condColor(p.w)}"></i>`).join('')}</span></button></li>`}).join('')}</ul>`}
   <h3>When to leave</h3>
   <div class="deps">${chips}</div>
   ${S.best!==S.opt&&bestO.risk<o.risk-0.05?`<p class="note" style="margin-top:4px">${S.best===0?'Leaving at the start time':'Leaving at '+esc(clock(bestO.dep))} avoids the worst of it.</p>`:''}
@@ -710,7 +721,7 @@ function render(){
  document.querySelectorAll('.rt').forEach(c=>c.onclick=()=>{S.r=+c.dataset.r;plan()});
  $('#startBtn').onclick=startNav;
  $('#hrs').onchange=e=>{S.hrs=+e.target.value;store.set('ww-hrs',S.hrs);if(S.opt>S.hrs)S.opt=0;plan()};
- document.querySelectorAll('.mxc').forEach(c=>c.onclick=()=>{S.r=+c.dataset.r;S.opt=+c.dataset.h;plan()});
+ document.querySelectorAll('.slr').forEach(c=>c.onclick=()=>{S.r=+c.dataset.r;S.opt=+c.dataset.h;plan()});
  $('#playBtn').onclick=openPlayer;
  $('#previewBtn').onclick=()=>{const l=$('#stepList');l.hidden=!l.hidden;$('#previewBtn').textContent=l.hidden?'Step list':'Hide steps'};
  $('#when').onchange=e=>{const v=e.target.value;if(!v)return;S.base=new Date(v).getTime()/1000;S.opt=0;plan()};
