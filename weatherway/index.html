@@ -49,6 +49,13 @@ button,input{font:inherit;color:inherit}
 .rt.sel{border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
 .rt b{font-size:17px;white-space:nowrap}.rt small{color:var(--mute);font-size:13px}.rt .r{text-align:right}
 .rt .bar{grid-column:1/-1;display:flex;height:5px;border-radius:3px;overflow:hidden;margin-top:6px}
+/* using GPS for the start */
+.fld.gps input{color:var(--blue);font-weight:600;padding-left:34px;background:light-dark(#e8f0fe,#1c2a40)}
+.fld.gps::before{content:"";position:absolute;left:13px;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:50%;background:#1a73e8;box-shadow:0 0 0 3px light-dark(#fff,#1d2025);z-index:1;pointer-events:none}
+.fld.gps::after{content:"";position:absolute;left:13px;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:50%;background:#1a73e8;opacity:.5;animation:gpsPulse 1.6s ease-out infinite;pointer-events:none}
+.fld.finding input{font-style:italic}
+@keyframes gpsPulse{from{transform:scale(1);opacity:.5}to{transform:scale(2.8);opacity:0}}
+.fld .loc.on{background:#1a73e8;color:#fff}
 #sugg{grid-column:1/-1;display:none;margin:2px -4px -4px;max-height:44vh;overflow:auto}
 #sugg.on{display:block}
 #sugg button{display:flex;gap:12px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:10px 6px;border-radius:10px;min-height:48px}
@@ -62,7 +69,7 @@ button,input{font:inherit;color:inherit}
 
 <form id="top" autocomplete="off" role="search">
  <div class="dots" aria-hidden="true"><i></i><b></b><i></i></div>
- <div class="fld"><input id="from" placeholder="Your location" aria-label="Start"><button type="button" class="loc" id="locBtn" aria-label="Use my location"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button></div>
+ <div class="fld"><input id="from" placeholder="Starting point (or tap ⌖ for GPS)" aria-label="Start"><button type="button" class="loc" id="locBtn" aria-label="Use my location"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button></div>
  <button type="button" class="ib" id="swap" aria-label="Swap start and destination"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg></button>
  <div class="fld"><input id="to" placeholder="Where to?" aria-label="Destination"></div>
  <div class="modes" role="radiogroup" aria-label="How to get there">
@@ -299,16 +306,29 @@ setMode(S.mode);
 document.querySelectorAll('.modes button').forEach(b=>b.onclick=()=>{if(b.dataset.m===S.mode)return;setMode(b.dataset.m);if(S.to)go()});
 
 /* ---------- geolocation ---------- */
-function locate(cb){
+function locate(cb,fail){
  if(!navigator.geolocation){toast('Location isn’t available in this browser');return}
  navigator.geolocation.getCurrentPosition(p=>{
   const ll={lat:p.coords.latitude,lon:p.coords.longitude};
   if(me)me.setLatLng([ll.lat,ll.lon]);else me=L.marker([ll.lat,ll.lon],{icon:L.divIcon({className:'',html:'<div class="dot" style="background:#1a73e8"></div>',iconSize:[18,18],iconAnchor:[9,9]})}).addTo(map);
   cb&&cb(ll);
- },e=>toast(e.code===1?'Location permission was denied':'Couldn’t get your location'),{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
+ },e=>{toast(e.code===1?'Location permission was denied. Allow it in your browser settings':'Couldn’t get your location');fail&&fail()},{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
 }
 $('#meBtn').onclick=()=>{if(S.nav&&N.ll){N.follow=true;map.setView([N.ll.lat,N.ll.lon],16);$('#meBtn').classList.remove('on');return}locate(ll=>map.setView([ll.lat,ll.lon],13))};
-$('#locBtn').onclick=()=>locate(ll=>{S.from={...ll,name:'Your location'};$('#from').value='Your location';go()});
+function gpsUI(state,label){
+ const f=$('#from'),box=f.closest('.fld');box.classList.toggle('gps',state!=='off');box.classList.toggle('finding',state==='finding');
+ $('#locBtn').classList.toggle('on',state!=='off');$('#locBtn').setAttribute('aria-pressed',String(state!=='off'));
+ if(state==='finding')f.value='Finding your location…';else if(state==='on')f.value=label||'Your location';
+}
+let gpsN=0;
+function useGPS(){
+ const n=++gpsN;gpsUI('finding');
+ locate(ll=>{if(n!==gpsN)return;S.from={...ll,name:'Your location',gps:true};gpsUI('on');go();
+  fetch(`https://photon.komoot.io/reverse?lat=${ll.lat}&lon=${ll.lon}&lang=en`).then(r=>r.json()).then(j=>{const pr=j.features?.[0]?.properties;if(!pr||n!==gpsN||!S.from?.gps)return;
+   const t=fmt(pr),near=pr.street?[pr.housenumber,pr.street].filter(Boolean).join(' '):(pr.city||pr.town||pr.village||t.n);if(near)gpsUI('on',`Your location · near ${near}`)}).catch(()=>{});
+ },()=>{if(n!==gpsN)return;gpsUI('off');$('#from').value='';S.from=null});
+}
+$('#locBtn').onclick=useGPS;
 
 /* ---------- search suggestions (Photon / OpenStreetMap) ---------- */
 let active=null,qT=null,qId=0;
@@ -324,8 +344,9 @@ function showSugg(list,addMap){
 function pick(p){
  if(p.none)return;
  if(p.pickMap){startPick(active);return}
- if(p.gps){showSugg([]);$('#from').blur();locate(ll=>{S.from={...ll,name:'Your location'};$('#from').value='Your location';go()});return}
+ if(p.gps){showSugg([]);$('#from').blur();useGPS();return}
  const inp=active==='from'?$('#from'):$('#to');
+ if(active==='from'){gpsN++;gpsUI('off')}
  S[active]=p;inp.value=p.name;showSugg([]);inp.blur();
  const rec=store.get('ww-recent',[]).filter(r=>r.name!==p.name);rec.unshift(p);store.set('ww-recent',rec.slice(0,6));
  if(active==='from'&&!S.to)$('#to').focus();else go();
@@ -401,12 +422,12 @@ async function search(q){
 }
 for(const k of ['from','to']){
  const inp=$('#'+k);
- inp.addEventListener('focus',()=>{active=k;inp.select();if(!inp.value.trim()||inp.value==='Your location'){const rec=store.get('ww-recent',[]);const list=k==='from'?[{name:'Your location',sub:'Use GPS',gps:true},...rec]:rec;showSugg(list,true)}});
- inp.addEventListener('input',()=>{active=k;S[k]=null;clearTimeout(qT);const q=inp.value.trim();if(q.length<3){showSugg([]);return}qT=setTimeout(()=>search(q),/\d/.test(q)?650:300)});
+ inp.addEventListener('focus',()=>{active=k;inp.select();if(!inp.value.trim()||(k==='from'&&S.from?.gps)){const rec=store.get('ww-recent',[]);const list=k==='from'?[{name:'Your location',sub:'Use GPS',gps:true},...rec]:rec;showSugg(list,true)}});
+ inp.addEventListener('input',()=>{active=k;if(k==='from'&&S.from?.gps){gpsN++;gpsUI('off')}S[k]=null;clearTimeout(qT);const q=inp.value.trim();if(q.length<3){showSugg([]);return}qT=setTimeout(()=>search(q),/\d/.test(q)?650:300)});
 }
 $('#top').addEventListener('submit',e=>{e.preventDefault();const b=$('#sugg button');if(b)b.click()});
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#top'))showSugg([])});
-$('#swap').onclick=()=>{[S.from,S.to]=[S.to,S.from];$('#from').value=S.from?.name||'';$('#to').value=S.to?.name||'';go()};
+$('#swap').onclick=()=>{[S.from,S.to]=[S.to,S.from];const fg=S.from?.gps,tg=S.to?.gps;$('#from').value=S.from?.name||'';$('#to').value=S.to?.name||'';gpsUI(fg?'on':'off');$('#to').closest('.fld').classList.toggle('gps',!!tg);go()};
 
 /* ---------- sheet ---------- */
 const sheet=$('#sheet');
@@ -420,7 +441,7 @@ $('#grab').onclick=()=>{sheet.classList.toggle('min');sizeFabs()};
 /* ---------- main flow ---------- */
 async function go(re){
  if(!S.to)return;
- if(!S.from){locate(ll=>{S.from={...ll,name:'Your location'};$('#from').value='Your location';go()});return}
+ if(!S.from){useGPS();return}
  if(!re)setSheet('<div class="msg"><span class="spin"></span>Finding the route and checking the forecast\u2026</div>');
  try{
   const a=S.from,b=S.to,M=MODE[S.mode];
@@ -929,7 +950,7 @@ $('#pickCancel').onclick=endPick;
 $('#pickOk').onclick=()=>{
  const k=PK.k,c=map.getCenter(),ll={lat:c.lat,lon:c.lng};
  const name=$('#pickName').value.trim()||(PK.addr?'Pin near '+PK.addr:`Pin at ${ll.lat.toFixed(5)}, ${ll.lon.toFixed(5)}`);
- endPick();S[k]={...ll,name};$('#'+k).value=name;
+ endPick();if(k==='from'){gpsN++;gpsUI('off')}S[k]={...ll,name};$('#'+k).value=name;
  const rec=store.get('ww-recent',[]).filter(r=>r.name!==name);rec.unshift({...ll,name,sub:'Chosen on map'});store.set('ww-recent',rec.slice(0,6));
  if(k==='from'&&!S.to){$('#to').focus();return}
  go();
